@@ -5,6 +5,7 @@ models call/return flow. No peripherals, diagnostics or whole-ECU simulation.
 """
 import unittest
 from bisect import bisect_right
+from functools import lru_cache
 
 import checksum
 import mcs96
@@ -12,11 +13,19 @@ import build_xdf
 
 ORI = build_xdf.image("ori")
 MOD = build_xdf.image("Mod")
-CODE = mcs96.walk(ORI)
+
+
+@lru_cache(maxsize=4)
+def decode_image(data):
+    return mcs96.walk(data, strict=True)
+
+
+CODE = decode_image(ORI)
 
 
 class Trace:
     def __init__(self, data):
+        self.code = decode_image(bytes(data))
         self.mem = bytearray(data)
         self.mem[:0x1C00] = bytes(0x1C00)
         self.mem[0x1B] = 128
@@ -57,7 +66,7 @@ class Trace:
         for _ in range(300000):
             if pc == stop:
                 return
-            inst = CODE[pc]
+            inst = self.code[pc]
             op, args, pc = inst.op, inst.args, inst.end
             if op == "NOP":
                 continue
@@ -74,14 +83,27 @@ class Trace:
                 reg, bit = args[0].split(".")
                 if bool(self.read(reg, 1) & (1 << int(bit))) == (op == "JBS"):
                     pc = inst.target
-            elif op in ("JC", "JNC", "JH", "JNH", "JE", "JNE", "SJMP"):
+            elif op == "BR":
+                pc = self.word(int(args[0][2:4], 16))
+            elif op in ("JC", "JNC", "JH", "JNH", "JE", "JNE", "SJMP", "LJMP"):
                 if {"JC": carry, "JNC": not carry, "JH": carry and not zero, "JNH": not carry or zero,
-                    "JE": zero, "JNE": not zero, "SJMP": True}[op]:
+                    "JE": zero, "JNE": not zero, "SJMP": True, "LJMP": True}[op]:
                     pc = inst.target
             elif op in ("SETC", "CLRC"):
                 carry = op == "SETC"
-            elif op == "SHL":
-                self.write(self.addr(args[0], 2), self.read(args[0], 2) << self.read(args[1], 1), 2)
+            elif op in ("SHL", "SHR", "SHLB", "SHRB", "SHLL", "SHRL"):
+                size = 1 if op.endswith("B") else 4 if len(op) == 4 else 2
+                p = self.addr(args[0], size)
+                v = int.from_bytes(self.mem[p:p+size], "little")
+                n = self.read(args[1], 1) & 31
+                if op.startswith("SHL"):
+                    result = v << n
+                    carry = bool(result & (1 << (size*8)))
+                else:
+                    result = v >> n
+                    carry = n > 0 and bool(v & (1 << (n-1)))
+                zero = (result & ((1 << (size*8))-1)) == 0
+                self.write(p, result, size)
             elif op == "DJNZ":
                 p = self.addr(args[0], 1)
                 self.write(p, self.mem[p] - 1, 1)
@@ -95,26 +117,33 @@ class Trace:
                 width = 1 if op == "MULUB" else 2
                 val = self.read(args[-2], width) * self.read(args[-1], width)
                 self.write(self.addr(args[0], width), val, 2 * width)
-            elif op == "DIVU":
-                p = self.addr(args[0], 2)
-                dividend = self.word(p) | (self.word(p+2) << 16)
-                q, r = divmod(dividend, self.read(args[1], 2))
-                self.write(p, q, 2)
-                self.write(p+2, r, 2)
-            elif op in ("CLR", "CLRB", "DEC", "DECB", "INCB", "NEG"):
-                size = 1 if op in ("CLRB", "DECB", "INCB") else 2
+            elif op in ("DIVU", "DIVUB"):
+                size = 1 if op == "DIVUB" else 2
+                p = self.addr(args[0], size)
+                dividend = int.from_bytes(self.mem[p:p+2*size], "little")
+                q, r = divmod(dividend, self.read(args[1], size))
+                if q >= 1 << (size*8):
+                    raise OverflowError(f"Division overflow at {inst.pc:04X}")
+                self.write(p, q, size)
+                self.write(p+size, r, size)
+            elif op in ("CLR", "CLRB", "DEC", "DECB", "INC", "INCB", "NEG", "NEGB", "NOTB"):
+                size = 1 if op.endswith("B") else 2
                 v = self.read(args[0], size)
                 if op in ("DEC", "DECB"):
                     carry = v != 0
-                result = {"CLR": 0, "CLRB": 0, "NEG": -v, "INCB": v + 1}.get(op, v - 1)
+                elif op in ("INC", "INCB"):
+                    carry = v == (1 << (8*size))-1
+                result = {"CLR": 0, "CLRB": 0, "NEG": -v, "NEGB": -v, "NOTB": ~v,
+                          "INC": v + 1, "INCB": v + 1}.get(op, v - 1)
+                zero = result % (1 << (size*8)) == 0
                 self.write(self.addr(args[0], size), result, size)
-            elif op in ("ADD", "ADDB", "SUB", "SUBB", "CMP", "CMPB", "ORB", "ANDB"):
-                size = 2 if op in ("ADD", "SUB", "CMP") else 1
+            elif op in ("ADD", "ADDC", "ADDB", "SUB", "SUBB", "CMP", "CMPB", "ORB", "AND", "ANDB"):
+                size = 1 if op in ("ADDB", "SUBB", "CMPB", "ORB", "ANDB") else 2
                 x, y = (self.read(arg, size) for arg in args[-2:])
-                if op in ("ORB", "ANDB"):
+                if op in ("ORB", "AND", "ANDB"):
                     result = x | y if op == "ORB" else x & y
                 elif op.startswith("ADD"):
-                    result = x + y
+                    result = x + y + int(op == "ADDC" and carry)
                     carry = result >= 1 << (size*8)
                 else:
                     result = x - y
@@ -127,7 +156,7 @@ class Trace:
         raise ValueError(f"Instruction limit at {pc:04X}")
 
 
-def interpolate(buf, pos, load, speed):
+def interpolate(buf, pos, load, speed, width=1):
     """Independent model with clamping and truncation toward the first cell."""
     def axis(p):
         return buf[p+1:p+1+buf[p]]
@@ -144,10 +173,25 @@ def interpolate(buf, pos, load, speed):
 
     xs = axis(checksum.u16(buf, pos-4))
     ys = axis(checksum.u16(buf, pos-2))
-    return lerp(ys, speed, lambda row: lerp(xs, load, lambda col: buf[pos+row*len(xs)+col]))
+    def cell(row, col):
+        p = pos + width * (row * len(xs) + col)
+        return int.from_bytes(buf[p:p+width], "little")
+
+    return lerp(ys, speed, lambda row: lerp(xs, load, lambda col: cell(row, col)))
 
 
 class Checks(unittest.TestCase):
+    def test_instruction_source(self):
+        buf = bytearray(ORI)
+        self.assertEqual(CODE[0xA19E].raw, bytes.fromhex("b1 01 6a"))
+        buf[0xA19F] = 4
+        for data, expected in ((ORI, 1), (buf, 4), (ORI, 1)):
+            t = Trace(data)
+            t.run(0xA19E, 0xA1A1)
+            self.assertEqual(t.mem[0x6A], expected)
+        with self.assertRaises(ValueError):
+            mcs96.decode(b"\xb1", 0)
+
     def test_limiter_transitions(self):
         for data in ORI, MOD:
             t = Trace(data)

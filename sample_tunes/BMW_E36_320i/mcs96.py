@@ -35,6 +35,8 @@ def decode(d, pc):
 
     def take(n=1, signed=False):
         nonlocal i
+        if i < 0 or i+n > len(d):
+            raise ValueError(f"Truncated instruction at {pc:04X}")
         i += n
         return int.from_bytes(d[i-n:i], "little", signed=signed)
 
@@ -137,7 +139,7 @@ def entrypoints(d):
         yield int.from_bytes(m[1], "little")
 
 
-def walk(d, roots=()):
+def walk(d, roots=(), *, strict=False):
     todo = [*entrypoints(d), *roots]
     code = {}
     while todo:
@@ -146,6 +148,8 @@ def walk(d, roots=()):
             try:
                 ins = decode(d, pc)
             except ValueError:
+                if strict:
+                    raise
                 break
             code[pc] = ins
             if ins.target is not None:
@@ -153,10 +157,105 @@ def walk(d, roots=()):
             if ins.op in ("RET", "BR", "RST", "LJMP", "SJMP"):
                 break
             pc = ins.end
-    return dict(sorted(code.items()))
+    ordered = dict(sorted(code.items()))
+    if strict:
+        end = 0
+        for pc, ins in ordered.items():
+            if pc < end:
+                raise ValueError(f"Overlapping instruction at {pc:04X}")
+            end = ins.end
+    return ordered
 
 
 NOTES = {
+    0x1C10: "Select ADC input and dispatch channel task",
+    0x1CC9: "Save ADC result to 050E + twice the channel",
+    0x2F9F: "Coolant code indexes the 256-word timing table at 2BC2",
+    0x2FBB: "Advance the output reference by 3750 timer counts",
+    0x3430: "Ignition diagnostic gate requires raw coolant below CEF8",
+    0x5012: "Throttle ADC high byte from 050F",
+    0x710C: "Oxygen input ADC high byte from 0515",
+    0x9DC8: "DA3C word curve to 04E6, initial pulse path",
+    0x9E5E: "Add the same voltage offset as 62E3 before publishing to 01DF/01E1",
+    0xA79F: "Intake temperature ADC high byte from 0511",
+    0xB106: "Coolant ADC high byte from 0513",
+    0xB4A9: "Battery sample copied from 01AE via 051E, distinct from ADC channels",
+    0xB767: "Higher coolant code selects D704 (cooler), otherwise D70E (warmer)",
+    0xBC44: "Fetch battery code from shared memory",
+    0x1F72: "Enrichment lookup. D816 or D7D0, scaled by a coolant weight.",
+    0x2AB4: "Transient amplitude from D756 and D76A",
+    0x2B12: "Replace amplitude when larger and load duration from D8C4",
+    0x2B56: "Remaining fraction into D7B2, then consume D8BC",
+    0x3416: "Nonzero combined request takes the 3792 exit",
+    0x47ED: "First injection request word to diagnostic packet",
+    0x4F5B: "Separate direct stage 6 writer outside B0A7",
+    0x528D: "R33 = max(0, R32 - byte[0C37])",
+    0x52C5: "Set RC2.2 at or above D4EA speed step",
+    0x5888: "Decrement overrun ramp 02E8 using D8FE",
+    0x59C3: "D6B6 or D6DE using pulse word 029E and speed",
+    0x5B31: "Read sensor sample from 0139 + slot into 026F + slot",
+    0x5B5A: "Estimated RPM/s to 02B8 from same-slot RPM delta times current RPM / 120",
+    0x5C01: "Save current RPM in slot history for next change estimate",
+    0x5EE5: "Start from injection base 034C, skip ordinary corrections on RB8.7",
+    0x5EF9: "First multiplicative trim 0C24 followed by signed addition 026C",
+    0x5F2C: "RA2 contribution to second Q12 multiplier",
+    0x5F40: "Combined request bypasses enrichment block, including full load",
+    0x5F6B: "Add post-start term 037E",
+    0x602A: "Full-load term 0394",
+    0x60BE: "Transient term 0396",
+    0x60F4: "Signed pulse correction 03AC",
+    0x6258: "Per-slot difference to alternating buffers based at 01B5 + 5 * slot",
+    0x62B3: "Apply global multiplier 0386 and minimum CE14",
+    0x62E3: "Add voltage offset and queue alternating output at 01B1 or 01B3",
+    0x6699: "Slot trim from 02F2 plus static correction, bypass on RB8.7",
+    0x66D4: "Store signed correction then export negated byte to 012E + slot",
+    0x66E6: "Diagnostic uses current R99 rather than ahead index",
+    0x67BF: "Limiter active and overrun each divert the enrichment path",
+    0x6865: "Full-load or speed and load gates for DD1A",
+    0x6889: "Combine 02EE, 02F0 and mean trim 0300 for DD1A",
+    0x68E0: "Knock processing. Cached grid or fresh held speed/load steps.",
+    0x6956: "Command pair for (R99 + 1) modulo six",
+    0x6A04: "Subtract upper nibble of 02F1, then send commands by parity",
+    0x6A4D: "Paired fault selects 0740 floor directly for command slot",
+    0x6A5A: "Refresh mean of six correction high bytes at phase zero",
+    0x6AA0: "Process sample slot (R99 + 3) modulo six",
+    0x6B33: "Floor the reference at CE71, test low signal above speed gate",
+    0x6B95: "Fault 64, sensor 1",
+    0x6BF4: "Fault 63, sensor 2",
+    0x6C3E: "E162 minimum held load for event detection",
+    0x6C97: "Reload learned cell, limited by CF1C, bypass event compare",
+    0x6CD1: "Dispatch to one of six DDBC bank lookups",
+    0x6D1E: "Threshold = factor byte * reference >> 5, optional CE68 scaling",
+    0x6D40: "Sample at threshold sets event bit. Twice threshold selects CF21.",
+    0x6D70: "CF20 event or fallback step",
+    0x6D9B: "CF1F fast recovery below gate",
+    0x6DC4: "E196 fractional recovery on quiet eligible sample",
+    0x6DF7: "CF22 limits deviation from mean before DD98 floor",
+    0x6E66: "Save internal and effective corrections for this slot",
+    0x6E75: "Learning gates before write through RAC",
+    0x6EBD: "Filter channel reference with CE72 or CE73, cap at CE70",
+    0x701F: "DD98 floor lookup using current speed and load",
+    0x735B: "Lambda switching thresholds 0352 and 0353",
+    0x7323: "CF0B and CF0C fractions of signal span above 0351",
+    0xB228: "CEF4 gates comparison. CEE5 through CEE7 enable a learning path.",
+    0x73EC: "Combined request routes to feedback inhibit",
+    0x7645: "Feedback step by RA4 bits 1:0 and speed/load",
+    0x7959: "Combine 025C and 0288 into RA2",
+    0x968E: "Full-load recognition sets RB8.2",
+    0x99A3: "Overrun entry checks",
+    0x9A6F: "Overrun speed and throttle exit paths, clear RC0.3 and recombine",
+    0x9DB7: "CEE1 into global multiplier 0386",
+    0x9F65: "D9FE post-start weight",
+    0xA4AC: "Ramp toward D846 using 5888",
+    0xA4D9: "Overrun requests stage six and clears six pairs of trims",
+    0xA702: "DA0E start pulse base to 0378",
+    0xA8BB: "Combined request diverts execution to AD8E",
+    0xB0E4: "Set RC8.2, distinct from the RC0.3 path",
+    0xB0EC: "Overrun forces stage 6 with RC8.2 cleared",
+    0xB0F5: "Store combined stage, then retry write to 01D3 until acknowledged",
+    0xB55D: "Battery sample 023F into D0B8",
+    0xB959: "D318 full-load correction using saved speed bracket",
+    0xC022: "Additional path sets RC8.2 at combined stage 6",
     0x2344: "R1A = 0x8000, R1B = 0x80",
     0x24DA: "Resolve active index. ORI and MOD both select FC90.",
     0x2501: "Copy four base pointers, then flatten ten directories into RAM at 05D8",
@@ -195,6 +294,8 @@ NOTES = {
     0x8EA0: "Load bypass and filter selection",
     0x8F8A: "RA1 = high byte of RA0",
     0x92DD: "Start state, branch at 32 rpm",
+    0x92EF: "Coolant input into DAEC via 0678, fine speed threshold to 04DE",
+    0x9446: "Compare R9C against 04DE, both in 8 RPM bins",
     0x9373: "D4FC start duration curve, step lookup",
     0x938C: "Set RBB.3 and RB9.1, schedule task 14h",
     0x9BF1: "Queue C340",
@@ -238,11 +339,22 @@ FOCUS = ((0x2344, 0x2348), (0x24DA, 0x24DF), (0x2501, 0x253B), (0x256C, 0x2581),
          (0x5473, 0x548D), (0x5526, 0x553A), (0x5551, 0x55D5),
          (0x5789, 0x5888), (0x5A5A, 0x5AE2), (0x5B95, 0x5C01),
          (0x5DB7, 0x5E81), (0x63AB, 0x647C), (0x64D9, 0x6550), (0x6687, 0x671F),
-         (0x8EA0, 0x8F90), (0x92DD, 0x93A4), (0x9BF1, 0x9C04), (0xB1BE, 0xB228),
+         (0x8EA0, 0x8F90), (0x92DD, 0x93A4), (0x9BF1, 0x9C04), (0xB1BE, 0xB26A),
          (0x68FA, 0x6910), (0x8C66, 0x8C95), (0x9C9D, 0x9CB0), (0xA6C8, 0xA6F5),
          (0x9C87, 0x9C9A), (0xA056, 0xA1B9), (0xB0A7, 0xB106),
          (0xB72E, 0xB80A), (0xB8EA, 0xB959), (0xC09F, 0xC0A2), (0xC1F8, 0xC22E),
-         (0xC340, 0xC3AA), (0xC4EC, 0xC527))
+         (0xC340, 0xC407), (0xC4EC, 0xC527),
+         (0x1C10, 0x1CD0), (0x2F93, 0x2FC9), (0x342B, 0x3441), (0x5012, 0x5058),
+         (0x9E36, 0x9E9E), (0xA79F, 0xA8A2), (0xB106, 0xB1BE), (0xB4A9, 0xB55D),
+         (0x1F72, 0x1FF4), (0x2AB4, 0x2BC1), (0x340D, 0x342B), (0x47ED, 0x4818),
+         (0x4F51, 0x4F74), (0x528D, 0x52D6), (0x548D, 0x54EE), (0x55D5, 0x560F),
+         (0x5B4B, 0x5B95), (0x5C01, 0x5C06), (0x9446, 0x9452), (0x9E00, 0x9E36),
+         (0x5724, 0x5760), (0x5888, 0x58B7), (0x59C3, 0x5A54), (0x5B31, 0x5B4B),
+         (0x5EE5, 0x6328), (0x647C, 0x64D9), (0x6550, 0x6687), (0x67BF, 0x710C),
+         (0x710C, 0x7433), (0x7645, 0x772E), (0x7959, 0x7990), (0x968E, 0x96D8),
+         (0x99A3, 0x9C21), (0x9DB7, 0x9E00), (0x9F5D, 0xA032), (0xA4AC, 0xA550),
+         (0xA6F5, 0xA79C), (0xA8BB, 0xA8DE), (0xB40E, 0xB4A8), (0xB55D, 0xB5E1),
+         (0xB959, 0xB993), (0xBB60, 0xBBA5), (0xBC3E, 0xBC5E), (0xC017, 0xC036))
 
 
 def listing(code, focus=False):

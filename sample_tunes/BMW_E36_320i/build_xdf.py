@@ -1,10 +1,12 @@
 """Reproduce the MS40.1 comparison XDF from this specific ORI / MOD pair."""
 import argparse
 import hashlib
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from checksum import audit
+from calibrations import FUEL, KNOCK, SPARK, MAPS, SCALARS
 
 HERE = Path(__file__).resolve().parent
 XDF = HERE / "BMW_E36_320i_MS40.1_5112.xdf"
@@ -19,7 +21,9 @@ LIMITER = {
              "one stage per pass at 6592 RPM or above (CEA2). With stock settings, it steps "
              "up on a timer at 6464 to 6591 RPM, holds the stage and timer at 6432 to 6463 RPM "
              "and steps down below 6432 RPM. Normal entry is 6496 RPM in both files. "
-             "Other modes can select CE9E, CE9F or CFEC instead. See A0CF and A196."),
+             "Other modes can select CE9E, CE9F or CFEC instead. See A0CF and A196. "
+             "Changing this to 6592 does not create an immediate ignition cut. Nonzero "
+             "combined stages can also bypass fuel corrections at 5F40."),
     0xCE9E: ("Reduced rev limit",
              "A0B2 selects this limit under specific fault or mode conditions. Stock 2496 RPM. "
              "It replaces the normal entry threshold and uses the same hysteresis."),
@@ -29,7 +33,9 @@ LIMITER = {
     0xCEA1: ("Release hysteresis",
              "A119 subtracts this gap from the selected limit, clamping at zero. Stock gap "
              "64 RPM. With the normal limit, 6432 to 6463 RPM holds the stage and timer. "
-             "Below 6432 RPM the first decrease is immediate, then the delay applies."),
+             "Below 6432 RPM the first decrease is immediate, then the delay applies. "
+             "Shared across normal, alternate, reduced and fallback modes. Holding across "
+             "the entire gap is experimental and unavailable on the factory program."),
     0xCEA2: ("Rapid escalation threshold",
              "A112 bypasses the stage delay at or above this absolute speed while limiting. "
              "The request rises by one stage per pass up to six. Stock 6592 RPM. "
@@ -46,8 +52,8 @@ FOCUS = {
     0xD4B4: "Post-start ignition correction",
     0xD4DA: "Post-start correction weight",
     0xD4FC: "Post-start duration counter high byte",
-    0xD704: "VANOS load threshold - warmer",
-    0xD70E: "VANOS load threshold - cooler",
+    0xD704: "VANOS load threshold - cooler",
+    0xD70E: "VANOS load threshold - warmer",
     0xDA50: "Start ignition curve",
     0xDB8A: "Low-speed ignition",
     0xCD00: "Padding changes (comparison only)",
@@ -62,14 +68,11 @@ DETAILS = {
             "Output to 02D6. Raw timing counts, absolute BTDC offset unverified.",
     0xD4B4: "C4EC. Display = raw - 128 before coolant weighting. Zero is neutral. "
             "Negative values retard. Raw above 128 wraps in the ECU. See D4DA and D4FC.",
-    0xD4DA: "B20A. Coolant-indexed weight W to 030E. D4B4 effect at initialization "
-            "is -ceil((128 - raw) * W / 256) counts. Coolant axis in raw counts.",
     0xD4FC: "936E. Coolant step lookup to 04F5. Task 14h subtracts 10 from word "
             "04F4 each pass. Time per pass unverified.",
-    0xD196: "C389 reuses the A/B brackets. Separate 16-bit output to 034C.",
-    0xD704: "B753. If coolant > byte[CEFB], compare load against this curve. "
+    0xD704: "B753. If raw coolant code > byte[CEFB] (cooler), compare load against this curve. "
             "RA9 follows RPM with hysteresis. Other enable gates also apply.",
-    0xD70E: "B753. If coolant <= byte[CEFB], use this load threshold. "
+    0xD70E: "B78B. If raw coolant code <= byte[CEFB] (warmer), use this load threshold. "
             "RA9 follows RPM with hysteresis. Other enable gates also apply.",
     0xDA50: "A6C8 uses R9C speed and writes 02D6. Raw timing counts.",
     0xDB8A: "8C66 uses the finer R9C speed axis and RA1 load. Alternate output to 02D6.",
@@ -178,15 +181,24 @@ def math_node(axis, equation="X"):
 
 
 def display(axis):
+    axes = {0xD050: "Battery raw", 0xD602: "Pulse counts", 0xD144: "Intake temp raw",
+            0xD992: "Intake temp raw", 0xD974: "Counter 037C", 0xD988: "Counter 037C",
+            0xDC3C: "Index 02A6", 0xDD74: "Held load RAA", 0xD641: "Change 02D1",
+            0xD68C: "Product high byte"}
+    if axis.address == 0xD64B:
+        return "% duration remaining", tuple(round(v*100/256, 2) for v in axis.values)
+    if axis.address in axes:
+        return axes[axis.address], axis.values
     if axis.address == 0xCF65:
         return "R33 raw", axis.values
-    if axis.address in (0xD10B, 0xD123, 0xD610):
+    if axis.address in (0xD10B, 0xD123, 0xD610, 0xD065, 0xD5FB, 0xD663, 0xDC27, 0xDD66, 0xDD78,
+                        0xD635, 0xD687, 0xD674, 0xD698):
         return "RPM", tuple(v * 32 for v in axis.values)
     if axis.address in (0xD968, 0xDACD):
         return "RPM", tuple(v * 8 for v in axis.values)
-    if axis.address in (0xD0FE, 0xD11C, 0xDAC8):
+    if axis.address in (0xD0FE, 0xD11C, 0xDAC8, 0xD13D, 0xD65C, 0xDC20, 0xDD6F, 0xD630):
         return "Load (RA1)", axis.values
-    if axis.address in (0xD12A, 0xD131, 0xD138):
+    if axis.address in (0xD12A, 0xD131, 0xD138, 0xD5F2, 0xD96C, 0xD982, 0xD63A, 0xDA9A):
         return "Coolant raw", axis.values
     return "", axis.values
 
@@ -212,13 +224,42 @@ def limiter_constants(root, category):
         math_node(node, "X" if delay else "X*32")
 
 
+def linear_scale(equation):
+    """Only positive linear conversions used by this XDF, with an optional bias."""
+    number_pattern = r"[0-9]+(?:[.][0-9]+)?"
+    match = re.fullmatch(rf"X(?:([*/])({number_pattern}))?([+-]{number_pattern})?", equation)
+    require(match is not None, f"Unsupported display equation {equation}")
+    op, number, bias = match.groups()
+    value = float(number or 1)
+    require(value > 0, "Display scale must be positive")
+    offset = float(bias) if bias and "." in bias else int(bias or 0)
+    return (1/value if op == "/" else value), offset
+
+
+def scaled_output(node, setting):
+    scale, lo = linear_scale(setting.equation)
+    hi = lo + scale*(256**setting.width-1)
+    # Keep whole units integral. For fine steps show enough digits to distinguish
+    # neighboring stored values. Only the label is rounded, never the equation.
+    decimals = 0 if scale.is_integer() else 4 if scale < 0.01 else 2
+    if hi.is_integer():
+        hi = int(hi)
+    for tag, val in (("units", setting.units), ("decimalpl", decimals),
+                     ("min", lo), ("max", hi), ("outputtype", 1)):
+        field(node, tag, val)
+    if node.tag == "XDFCONSTANT":
+        ET.SubElement(node, "DALINK", index="0")
+    math_node(node, setting.equation)
+
+
 def definition(entries, ori, mod):
     root = ET.Element("XDFFORMAT", version="1.50")
     hdr = ET.SubElement(root, "XDFHEADER")
     field(hdr, "flags", "0x1")
-    field(hdr, "fileversion", "0.3")
+    field(hdr, "fileversion", "0.5")
     field(hdr, "deftitle", "BMW E36 320i Siemens MS40.1 - 1738775 / 5112")
-    field(hdr, "description", "MS4001644090293. Static labels. RPM where traced. D4B4 centered. "
+    field(hdr, "description", "MS4001644090293. Factory firmware. Static labels. Internal slot numbers "
+          "are not physical cylinder numbers. Knock and fueling changes require independent validation. "
           "The supplied MOD has a section sum mismatch at 0xD598. No checksum correction.")
     field(hdr, "baseoffset", 0)
     ET.SubElement(hdr, "DEFAULTS", datasizeinbits="8", sigdigits="2", outputtype="1",
@@ -232,12 +273,32 @@ def definition(entries, ori, mod):
     ET.SubElement(hdr, "CATEGORY", index=hex(len(groups)), name="Rev limiter")
     limit_category = str(len(groups) + 1)  # CATEGORYMEM uses one-based positions.
     limiter_constants(root, limit_category)
+    categories = {}
+    for name in (FUEL, KNOCK, SPARK):
+        index = len(hdr.findall("CATEGORY"))
+        ET.SubElement(hdr, "CATEGORY", index=hex(index), name=name)
+        categories[name] = str(index+1)
+    for pos, spec in SCALARS.items():
+        node = ET.SubElement(root, "XDFCONSTANT", uniqueid=hex(pos))
+        suffix = f" ({spec.units})" if "%" in spec.units else ""
+        field(node, "title", f"0x{pos:04X} {spec.title}{suffix}")
+        field(node, "description", spec.detail)
+        ET.SubElement(node, "CATEGORYMEM", index="0", category=categories[spec.group])
+        ET.SubElement(node, "EMBEDDEDDATA", mmedaddress=f"0x{pos:04X}",
+                      mmedtypeflags="0x02" if spec.width == 2 else "0x00",
+                      mmedelementsizebits=str(8*spec.width))
+        field(node, "datatype", 0)
+        field(node, "unittype", 0)
+        scaled_output(node, spec)
 
     for t in sorted(entries, key=lambda t: (t.address not in FOCUS, t.address == 0xCD00, t.address)):
         pos = t.address
         cols, rows = len(t.x.values), len(t.y.values)
         bits = 8 * t.width
-        title = FOCUS.get(pos, "Curve" if rows == 1 else "Surface")
+        spec = MAPS.get(pos)
+        title = spec.title if spec else FOCUS.get(pos, "Curve" if rows == 1 else "Surface")
+        if spec and "%" in spec.units:
+            title += f" ({spec.units})"
         table = ET.SubElement(root, "XDFTABLE", uniqueid=hex(pos), flags="0x30")
         field(table, "title", f"0x{pos:04X} {title} - {cols}x{rows} U{bits}")
         delta = [y - x for x, y in zip(ori[pos:t.end], mod[pos:t.end]) if x != y]
@@ -247,7 +308,7 @@ def definition(entries, ori, mod):
             refs = " ".join(f"{key}=0x{axis.address:04X}" for key, axis in
                             (("X", t.x), ("Y", t.y)) if axis.address)
             desc = f"Directory 0x{t.group:04X}. Breakpoint pointers {refs}. "
-            desc += DETAILS.get(pos, "Raw cells. Function unconfirmed.")
+            desc += spec.detail if spec else DETAILS.get(pos, "Raw cells. Function unconfirmed.")
             if delta:
                 desc += (f" MOD changes {len(delta)} cells. Raw delta {min(delta):+d} to "
                          f"{max(delta):+d}. Section sum mismatch in MOD.")
@@ -255,7 +316,11 @@ def definition(entries, ori, mod):
                 desc += " The paired MOD surfaces agree in 191 of 192 cells."
         field(table, "description", desc)
         category = limit_category if pos == LIMIT_CURVE else str(groups.index(t.group) + 1)
+        if spec and pos != 0xD4DA:  # D4DA also belongs with the changed ignition tables.
+            category = categories[spec.group]
         ET.SubElement(table, "CATEGORYMEM", index="0", category=category)
+        if pos in (0xD32C, 0xD3F0, 0xD4B4, 0xD4DA, 0xD4FC, 0xDA50, 0xDB8A):
+            ET.SubElement(table, "CATEGORYMEM", index="1", category=categories[SPARK])
         for key, axis in (("x", t.x), ("y", t.y)):
             node = ET.SubElement(table, "XDFAXIS", id=key, uniqueid="0x0")
             ET.SubElement(node, "EMBEDDEDDATA", mmedelementsizebits="8",
@@ -275,6 +340,9 @@ def definition(entries, ori, mod):
                       mmedaddress=f"0x{pos:04X}", mmedelementsizebits=str(bits),
                       mmedrowcount=str(rows), mmedcolcount=str(cols),
                       mmedmajorstridebits="0", mmedminorstridebits="0")
+        if spec:
+            scaled_output(z, spec)
+            continue
         if pos == LIMIT_CURVE:
             field(z, "units", "RPM")
         elif pos in (0xD32C, 0xD3F0, 0xD4B4, 0xDB8A, 0xDA50):
@@ -294,7 +362,8 @@ def verify_limiter(root, ori, mod):
     categories = root.findall("XDFHEADER/CATEGORY")
     category = str(1 + [el.get("name") for el in categories].index("Rev limiter"))
     covered = set()
-    for node in root.findall("XDFCONSTANT") + [root.find("XDFTABLE[@uniqueid='0xcfec']")]:
+    for node in [root.find(f"XDFCONSTANT[@uniqueid='{hex(p)}']") for p in LIMITER] + [
+            root.find("XDFTABLE[@uniqueid='0xcfec']")]:
         require(node is not None and node.find("CATEGORYMEM").get("category") == category
                 and node.findtext("description"), "Limiter category or description missing")
         curve = node.tag == "XDFTABLE"
@@ -331,10 +400,41 @@ def verify(xml, entries, ori, mod):
         0xD32C: (42, 1216, 146, 158),
         0xD3F0: (42, 1504, 130, 176),
         0xD4B4: (74, 2336, -48, -33),
+        0xD0B8: (118, 0, 184, 184),
+        0xD318: (4000, 0, 14.0625, 14.0625),
+        0xD4DA: (119, 0, 99.609375, 99.609375),
+        0xDAEC: (151, 0, 664, 664),
+        0xD4EA: (2496, 0, 143, 143),
+        0xDD98: (92, 2176, -43, -43),
+        0xDE58: (92, 2496, 231.25, 231.25),
+        0xE196: (2496, 0, 29/256, 29/256),
     }
     remaining = {t.address: t for t in entries}
     require(len(remaining) == 144, "Directory count changed")
     covered = verify_limiter(root, ori, mod)
+    ids = [node.get("uniqueid") for node in root if node.tag != "XDFHEADER"]
+    require(len(ids) == len(set(ids)) == len(entries)+len(LIMITER)+len(SCALARS), "Invalid XDF IDs")
+    cats = [el.get("name") for el in root.findall("XDFHEADER/CATEGORY")]
+    for pos, spec in {**MAPS, **SCALARS}.items():
+        scalar = pos in SCALARS
+        tag = "XDFCONSTANT" if scalar else "XDFTABLE"
+        node = root.find(f"{tag}[@uniqueid='{hex(pos)}']")
+        require(node is not None and spec.detail in node.findtext("description")
+                and spec.title in node.findtext("title")
+                and str(1+cats.index(spec.group)) in
+                {item.get("category") for item in node.findall("CATEGORYMEM")},
+                f"Bad name, description or group at {pos:04X}")
+        out = node if scalar else node.find("XDFAXIS[@id='z']")
+        raw = out.find("EMBEDDEDDATA")
+        require(int(raw.get("mmedaddress"), 0) == pos and
+                int(raw.get("mmedelementsizebits")) == 8*spec.width and
+                int(raw.get("mmedtypeflags"), 0) == 2*(spec.width-1) and
+                out.findtext("units") == spec.units and
+                out.find("MATH").get("equation") == spec.equation, f"Bad conversion at {pos:04X}")
+        if scalar:
+            span = range(pos, pos+spec.width)
+            require(covered.isdisjoint(span) and pos+spec.width <= len(ori), f"Overlap at {pos:04X}")
+            covered.update(span)
     changed = {}
     for node in root.findall("XDFTABLE"):
         x, y, z = node.findall("XDFAXIS")
@@ -343,7 +443,7 @@ def verify(xml, entries, ori, mod):
         t = remaining.pop(pos)
         for key, axis, values, dim in (("x", x, display(t.x)[1], "mmedcolcount"),
                                        ("y", y, display(t.y)[1], "mmedrowcount")):
-            labels = tuple(int(el.get("value")) for el in axis.findall("LABEL"))
+            labels = tuple(float(el.get("value")) for el in axis.findall("LABEL"))
             require(axis.get("id") == key and labels == values and
                     len(labels) == int(axis.findtext("indexcount")) == int(payload.get(dim)),
                     f"Labels or dimensions at {pos:04X}")
@@ -356,9 +456,8 @@ def verify(xml, entries, ori, mod):
             row = int(y.find(f"LABEL[@value='{yval}']").get("index"))
             offset = pos + t.width * (row * int(payload.get("mmedcolcount")) + col)
             pair = tuple(int.from_bytes(buf[offset:offset + t.width], "little") for buf in (ori, mod))
-            if pos == 0xD4B4:
-                require(z.find("MATH").get("equation") == "X-128", "Correction offset")
-                pair = tuple(value - 128 for value in pair)
+            scale, bias = linear_scale(z.find("MATH").get("equation"))
+            pair = tuple(value*scale+bias for value in pair)
             require(pair == (before, after), f"Spot check at {pos:04X}")
         span = range(pos, t.end)
         require(t.end <= len(ori) and covered.isdisjoint(span), f"Bounds/overlap at {pos:04X}")
@@ -386,7 +485,9 @@ def main():
         require(XDF.read_text(encoding="utf-8") == xml.decode(), "XDF differs from generator")
     else:
         XDF.write_bytes(xml)
-    print("Verified 6 limiter constants, 143 tables and a padding view. All 294 changed bytes covered once.")
+    print(f"Verified {len(LIMITER)+len(SCALARS)} constants, 143 tables and a padding view, "
+          f"including {sum('%' in item.units for item in MAPS.values())} percentage tables. "
+          "All 294 changed bytes covered once.")
     print("Including program sum: ORI 16/16, MOD 15/16. MOD at 0xD598 stores 0xFAE0, computed 0x0754.")
 
 

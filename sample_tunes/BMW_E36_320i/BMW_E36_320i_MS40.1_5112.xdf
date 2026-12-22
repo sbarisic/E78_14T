@@ -1,9 +1,9 @@
 <XDFFORMAT version="1.50">
   <XDFHEADER>
     <flags>0x1</flags>
-    <fileversion>0.3</fileversion>
+    <fileversion>0.5</fileversion>
     <deftitle>BMW E36 320i Siemens MS40.1 - 1738775 / 5112</deftitle>
-    <description>MS4001644090293. Static labels. RPM where traced. D4B4 centered. The supplied MOD has a section sum mismatch at 0xD598. No checksum correction.</description>
+    <description>MS4001644090293. Factory firmware. Static labels. Internal slot numbers are not physical cylinder numbers. Knock and fueling changes require independent validation. The supplied MOD has a section sum mismatch at 0xD598. No checksum correction.</description>
     <baseoffset>0</baseoffset>
     <DEFAULTS datasizeinbits="8" sigdigits="2" outputtype="1" signed="0" lsbfirst="0" float="0" />
     <REGION type="0xFFFFFFFF" startaddress="0x0" size="0x10000" regionflags="0x0" name="Binary File" desc="Full 64 KiB flash" />
@@ -18,10 +18,13 @@
     <CATEGORY index="0x8" name="Directory 0xDD34" />
     <CATEGORY index="0x9" name="Directory 0xE1B8" />
     <CATEGORY index="0xa" name="Rev limiter" />
+    <CATEGORY index="0xb" name="Fueling" />
+    <CATEGORY index="0xc" name="Knock control" />
+    <CATEGORY index="0xd" name="Ignition" />
   </XDFHEADER>
   <XDFCONSTANT uniqueid="0xce9d">
     <title>0xCE9D Normal rev limit</title>
-    <description>At or above this limit the ECU requests stage 1 of 6. While active, it adds one stage per pass at 6592 RPM or above (CEA2). With stock settings, it steps up on a timer at 6464 to 6591 RPM, holds the stage and timer at 6432 to 6463 RPM and steps down below 6432 RPM. Normal entry is 6496 RPM in both files. Other modes can select CE9E, CE9F or CFEC instead. See A0CF and A196. Resolution is 32 RPM per count.</description>
+    <description>At or above this limit the ECU requests stage 1 of 6. While active, it adds one stage per pass at 6592 RPM or above (CEA2). With stock settings, it steps up on a timer at 6464 to 6591 RPM, holds the stage and timer at 6432 to 6463 RPM and steps down below 6432 RPM. Normal entry is 6496 RPM in both files. Other modes can select CE9E, CE9F or CFEC instead. See A0CF and A196. Changing this to 6592 does not create an immediate ignition cut. Nonzero combined stages can also bypass fuel corrections at 5F40. Resolution is 32 RPM per count.</description>
     <CATEGORYMEM index="0" category="11" />
     <EMBEDDEDDATA mmedaddress="0xCE9D" mmedtypeflags="0x00" mmedelementsizebits="8" />
     <units>RPM</units>
@@ -72,7 +75,7 @@
   </XDFCONSTANT>
   <XDFCONSTANT uniqueid="0xcea1">
     <title>0xCEA1 Release hysteresis</title>
-    <description>A119 subtracts this gap from the selected limit, clamping at zero. Stock gap 64 RPM. With the normal limit, 6432 to 6463 RPM holds the stage and timer. Below 6432 RPM the first decrease is immediate, then the delay applies. Resolution is 32 RPM per count.</description>
+    <description>A119 subtracts this gap from the selected limit, clamping at zero. Stock gap 64 RPM. With the normal limit, 6432 to 6463 RPM holds the stage and timer. Below 6432 RPM the first decrease is immediate, then the delay applies. Shared across normal, alternate, reduced and fallback modes. Holding across the entire gap is experimental and unavailable on the factory program. Resolution is 32 RPM per count.</description>
     <CATEGORYMEM index="0" category="11" />
     <EMBEDDEDDATA mmedaddress="0xCEA1" mmedtypeflags="0x00" mmedelementsizebits="8" />
     <units>RPM</units>
@@ -116,6 +119,448 @@
     <decimalpl>0</decimalpl>
     <min>0</min>
     <max>65535</max>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcef4">
+    <title>0xCEF4 Coolant gate for knock comparison</title>
+    <description>B22D enables RA8.3 only when 023E is strictly below this byte. Otherwise 6C67 takes the recovery path. Raising the gate includes more raw coolant values. Temperature conversion unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCEF4" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>coolant raw</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcee5">
+    <title>0xCEE5 Learning window lower bound</title>
+    <description>B243 sets RA8.4 only within CEE5 through CEE7 inclusive. Raising this value narrows the raw coolant range for the phase-one learning path at 6F52. This window does not gate every per-slot write.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCEE5" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>coolant raw</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcee7">
+    <title>0xCEE7 Learning window upper bound</title>
+    <description>B23C compares 023E against this inclusive maximum. RA8.4 is required at 6F52 in addition to the learning gates at 6E75. Increasing it extends the raw range.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCEE7" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>coolant raw</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcf0b">
+    <title>0xCF0B Lambda upper switching fraction (% of span)</title>
+    <description>7331 sets 0352 to 0351 plus this fraction of the nonnegative signal span 034F minus 0351. RA4.0 sets when 02A7 reaches 0352. Higher values raise the rising threshold. Keep above CF0C to preserve hysteresis.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCF0B" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>% of span</units>
+    <decimalpl>2</decimalpl>
+    <min>0</min>
+    <max>99.609375</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*0.390625">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcf0c">
+    <title>0xCF0C Lambda lower switching fraction (% of span)</title>
+    <description>7337 sets 0353 to 0351 plus this fraction of the nonnegative signal span 034F minus 0351. RA4.0 clears at or below 0353. Increasing this narrows the switching gap for fixed CF0B. This is a relative signal level.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCF0C" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>% of span</units>
+    <decimalpl>2</decimalpl>
+    <min>0</min>
+    <max>99.609375</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*0.390625">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce16">
+    <title>0xCE16 Overrun recovery accumulation limit</title>
+    <description>A505 bounds 03AA while RC0.3 is set. A higher limit can allow more additions to 03AE before the restart correction. Time per count unverified.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCE16" mmedtypeflags="0x02" mmedelementsizebits="16" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>counter units</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>65535</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcee2">
+    <title>0xCEE2 Overrun recovery increment</title>
+    <description>A531 adds to 03AE when 03B1 reaches six before CE16. Larger values raise the reopening correction added to a coolant step at 9ABB, 9AEA, 9B65 or 9BA2.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCEE2" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>pulse counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce14">
+    <title>0xCE14 Minimum scaled injection request</title>
+    <description>62C2 clamps the scaled request to at least this value before the voltage offset. Separate fuel inhibits can still suppress injection.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCE14" mmedtypeflags="0x02" mmedelementsizebits="16" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>pulse counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>65535</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcee1">
+    <title>0xCEE1 Global pulse multiplier (% of pulse)</title>
+    <description>9DB7 expands the byte to 0386. 62B3 applies it before the minimum and voltage offset. 100% leaves the pulse unchanged. Also used for the positive transient at 6202.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCEE1" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>% of pulse</units>
+    <decimalpl>2</decimalpl>
+    <min>50</min>
+    <max>149.609375</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*0.390625+50">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce94">
+    <title>0xCE94 High-load correction boundary</title>
+    <description>686F checks RA1 strictly above this boundary together with CEA7 unless RB8.2 is set. Also used at 67CE and 684B. Raising this narrows the region.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCE94" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>load index</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcea7">
+    <title>0xCEA7 High-speed correction boundary</title>
+    <description>6868 compares R9D strictly above this value in the CE94 path. Also used at 67D7 and 6839. The next 32 RPM bin is the first above the threshold.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCEA7" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>RPM</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>8160</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*32">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce7b">
+    <title>0xCE7B Lambda feedback step multiplier</title>
+    <description>7673 and 76CF multiply DCA4 or DC54 by this value. Also affects the fixed-step path.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCE7B" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>gain units</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce7c">
+    <title>0xCE7C Lambda feedback transition multiplier</title>
+    <description>7692 and 76EE multiply DCCC or DC7C by this value. Also affects fixed steps. Excessive gains can cause oscillation.</description>
+    <CATEGORYMEM index="0" category="12" />
+    <EMBEDDEDDATA mmedaddress="0xCE7C" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>gain units</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce98">
+    <title>0xCE98 Load index update gap</title>
+    <description>691F updates RAA only when absolute load change reaches this gap on a fresh grid pass.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCE98" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>load index</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcebf">
+    <title>0xCEBF Speed index update gap</title>
+    <description>6906 updates RA9 when the speed difference reaches this gap. RA9 also feeds VANOS.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCEBF" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>RPM</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>8160</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*32">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce68">
+    <title>0xCE68 Conditional threshold multiplier (% of threshold)</title>
+    <description>6D2F applies this percentage of the threshold with 0246 bit 1 set. 100% is neutral. Integer truncation follows each multiplication. Increasing this can mask knock.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCE68" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>% of threshold</units>
+    <decimalpl>2</decimalpl>
+    <min>0</min>
+    <max>796.875</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*3.125">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce71">
+    <title>0xCE71 Minimum reference level</title>
+    <description>6B33 floors the filtered high byte used for 03CE. Low values enter the sensor diagnostic path above the speed gate. Changes affect detection and diagnostics.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCE71" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>sample counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcea6">
+    <title>0xCEA6 Sensor diagnostic speed gate</title>
+    <description>6B46 runs low signal checks at or above this speed when RCC is zero. This does not set the event detection speed.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCEA6" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>RPM</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>8160</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*32">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce70">
+    <title>0xCE70 Reference filter ceiling</title>
+    <description>6F2E caps the filtered high byte before saving the reference for this channel.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCE70" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>sample counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce72">
+    <title>0xCE72 Reference filter gain (% of error)</title>
+    <description>6EEA selects this factor for smaller speed changes unless overridden. 5724 moves the filtered word toward the current sample. Higher values follow faster.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCE72" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>% of error</units>
+    <decimalpl>2</decimalpl>
+    <min>0</min>
+    <max>99.609375</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*0.390625">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xce73">
+    <title>0xCE73 Transient reference filter gain (% of error)</title>
+    <description>6EE0 selects this gain when the E174 threshold is met. Also selected at 6F0D.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCE73" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>% of error</units>
+    <decimalpl>2</decimalpl>
+    <min>0</min>
+    <max>99.609375</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X*0.390625">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcf1c">
+    <title>0xCF1C Learned correction reload limit</title>
+    <description>6CAA and 6CBD limit the jump to a stored correction when entering another cell.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCF1C" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>trim counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcf1f">
+    <title>0xCF1F Recovery below load gate</title>
+    <description>6D9B adds this many high-byte counts when eligible below E162. Also read at 65F7 in ignition logic. Shared setting.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCF1F" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>trim counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcf20">
+    <title>0xCF20 Event retard step</title>
+    <description>6D70 subtracts this step when the sample reaches the threshold but stays below twice it. Also used on the 6D66 fallback. Subsequent limits apply.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCF20" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>trim counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcf21">
+    <title>0xCF21 Strong event retard step</title>
+    <description>6D5F subtracts this step at or above twice the threshold. Subsequent limits apply.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCF21" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>trim counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
+    <DALINK index="0" />
+    <MATH equation="X">
+      <VAR id="X" />
+    </MATH>
+  </XDFCONSTANT>
+  <XDFCONSTANT uniqueid="0xcf22">
+    <title>0xCF22 Maximum deviation from mean trim</title>
+    <description>6DF7 limits high-byte deviation from 0300 before the DD98 floor. 0300 is the truncated six-channel mean refreshed when R99 is zero.</description>
+    <CATEGORYMEM index="0" category="13" />
+    <EMBEDDEDDATA mmedaddress="0xCF22" mmedtypeflags="0x00" mmedelementsizebits="8" />
+    <datatype>0</datatype>
+    <unittype>0</unittype>
+    <units>trim counts</units>
+    <decimalpl>0</decimalpl>
+    <min>0</min>
+    <max>255</max>
+    <outputtype>1</outputtype>
     <DALINK index="0" />
     <MATH equation="X">
       <VAR id="X" />
@@ -166,6 +611,7 @@
     <title>0xD32C Base ignition A - VANOS shifted - 12x16 U8</title>
     <description>Directory 0xD0C6. Breakpoint pointers X=0xD0FE Y=0xD10B. C367 selects A when RC9.2 is set and 0CFA.6 is clear. Output to 02D6. Raw timing counts, absolute BTDC offset unverified. MOD changes 90 cells. Raw delta -4 to +12. Section sum mismatch in MOD. The paired MOD surfaces agree in 191 of 192 cells.</description>
     <CATEGORYMEM index="0" category="1" />
+    <CATEGORYMEM index="1" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>Load (RA1)</units>
@@ -232,6 +678,7 @@
     <title>0xD3F0 Base ignition B - VANOS rest or fallback - 12x16 U8</title>
     <description>Directory 0xD0C6. Breakpoint pointers X=0xD0FE Y=0xD10B. C367 selects B when RC9.2 is clear or 0CFA.6 is set. Output to 02D6. Raw timing counts, absolute BTDC offset unverified. MOD changes 171 cells. Raw delta -3 to +46. Section sum mismatch in MOD. The paired MOD surfaces agree in 191 of 192 cells.</description>
     <CATEGORYMEM index="0" category="1" />
+    <CATEGORYMEM index="1" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>Load (RA1)</units>
@@ -298,6 +745,7 @@
     <title>0xD4B4 Post-start ignition correction - 6x6 U8</title>
     <description>Directory 0xD0C6. Breakpoint pointers X=0xD11C Y=0xD123. C4EC. Display = raw - 128 before coolant weighting. Zero is neutral. Negative values retard. Raw above 128 wraps in the ECU. See D4DA and D4FC. MOD changes 20 cells. Raw delta -4 to +15. Section sum mismatch in MOD.</description>
     <CATEGORYMEM index="0" category="1" />
+    <CATEGORYMEM index="1" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>Load (RA1)</units>
@@ -345,9 +793,10 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd4da" flags="0x30">
-    <title>0xD4DA Post-start correction weight - 6x1 U8</title>
-    <description>Directory 0xD0C6. Breakpoint pointers X=0xD12A. B20A. Coolant-indexed weight W to 030E. D4B4 effect at initialization is -ceil((128 - raw) * W / 256) counts. Coolant axis in raw counts.</description>
+    <title>0xD4DA Post-start correction weight (% of correction) - 6x1 U8</title>
+    <description>Directory 0xD0C6. Breakpoint pointers X=0xD12A. B20A uses coolant to set 030E. C516 weights the magnitude of D4B4 by this percentage. The high byte rounds retard magnitude up to whole counts. Zero disables this contribution. Maximum weight is 255/256.</description>
     <CATEGORYMEM index="0" category="1" />
+    <CATEGORYMEM index="1" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>Coolant raw</units>
@@ -378,11 +827,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD4DA" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of correction</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -391,6 +841,7 @@
     <title>0xD4FC Post-start duration counter high byte - 4x1 U8</title>
     <description>Directory 0xD0C6. Breakpoint pointers X=0xD138. 936E. Coolant step lookup to 04F5. Task 14h subtracts 10 from word 04F4 each pass. Time per pass unverified.</description>
     <CATEGORYMEM index="0" category="1" />
+    <CATEGORYMEM index="1" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>Coolant raw</units>
@@ -429,8 +880,8 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd704" flags="0x30">
-    <title>0xD704 VANOS load threshold - warmer - 7x1 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD610. B753. If coolant &gt; byte[CEFB], compare load against this curve. RA9 follows RPM with hysteresis. Other enable gates also apply.</description>
+    <title>0xD704 VANOS load threshold - cooler - 7x1 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD610. B753. If raw coolant code &gt; byte[CEFB] (cooler), compare load against this curve. RA9 follows RPM with hysteresis. Other enable gates also apply.</description>
     <CATEGORYMEM index="0" category="4" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
@@ -473,8 +924,8 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd70e" flags="0x30">
-    <title>0xD70E VANOS load threshold - cooler - 7x1 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD610. B753. If coolant &lt;= byte[CEFB], use this load threshold. RA9 follows RPM with hysteresis. Other enable gates also apply.</description>
+    <title>0xD70E VANOS load threshold - warmer - 7x1 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD610. B78B. If raw coolant code &lt;= byte[CEFB] (warmer), use this load threshold. RA9 follows RPM with hysteresis. Other enable gates also apply.</description>
     <CATEGORYMEM index="0" category="4" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
@@ -520,6 +971,7 @@
     <title>0xDA50 Start ignition curve - 3x1 U8</title>
     <description>Directory 0xD94E. Breakpoint pointers X=0xD968. A6C8 uses R9C speed and writes 02D6. Raw timing counts.</description>
     <CATEGORYMEM index="0" category="5" />
+    <CATEGORYMEM index="1" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>RPM</units>
@@ -561,6 +1013,7 @@
     <title>0xDB8A Low-speed ignition - 4x4 U8</title>
     <description>Directory 0xDA5E. Breakpoint pointers X=0xDAC8 Y=0xDACD. 8C66 uses the finer R9C speed axis and RA1 load. Alternate output to 02D6.</description>
     <CATEGORYMEM index="0" category="6" />
+    <CATEGORYMEM index="1" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>Load (RA1)</units>
@@ -1010,6 +1463,7 @@
     <CATEGORYMEM index="0" category="3" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Battery raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1140,6 +1594,7 @@
     <CATEGORYMEM index="0" category="3" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Battery raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1217,11 +1672,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd0b8" flags="0x30">
-    <title>0xD0B8 Curve - 8x1 U8</title>
-    <description>Directory 0xD026. Breakpoint pointers X=0xD050. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="3" />
+    <title>0xD0B8 Injector voltage offset - 8x1 U8</title>
+    <description>Directory 0xD026. Breakpoint pointers X=0xD050. B55D interpolates battery signal 023F. 0388 adds this offset after the minimum at 62E3. Display includes the left shift. The input is raw, not volts.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Battery raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1251,27 +1707,29 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD0B8" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>pulse counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>2040</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*8">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd0c2" flags="0x30">
-    <title>0xD0C2 Curve - 2x1 U8</title>
-    <description>Directory 0xD026. Breakpoint pointers X=0xD065. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="3" />
+    <title>0xD0C2 Shared timing and knock offset - 2x1 U8</title>
+    <description>Directory 0xD026. Breakpoint pointers X=0xD065. C4CD selects a speed step. 64D9 adds it to timing and 670C subtracts it in the diagnostic path. 6A04 also subtracts its upper nibble from both knock commands.</description>
+    <CATEGORYMEM index="0" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>2</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="19" />
-      <LABEL index="1" value="94" />
+      <LABEL index="0" value="608" />
+      <LABEL index="1" value="3008" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -1289,6 +1747,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD0C2" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="2" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>timing counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -1391,9 +1850,9 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd196" flags="0x30">
-    <title>0xD196 Surface - 12x16 U16</title>
-    <description>Directory 0xD0C6. Breakpoint pointers X=0xD0FE Y=0xD10B. C389 reuses the A/B brackets. Separate 16-bit output to 034C.</description>
-    <CATEGORYMEM index="0" category="1" />
+    <title>0xD196 Base injection request - 12x16 U16</title>
+    <description>Directory 0xD0C6. Breakpoint pointers X=0xD0FE Y=0xD10B. C389 uses load and RPM with word interpolation for both VANOS states. 034C feeds 5EE5 before trims, minimum and voltage offset. Start logic can replace it. Increasing a cell raises the base request. Physical time per count unverified.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>Load (RA1)</units>
@@ -1446,6 +1905,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x02" mmedaddress="0xD196" mmedelementsizebits="16" mmedrowcount="16" mmedcolcount="12" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>pulse counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>65535</max>
@@ -1456,9 +1916,9 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd318" flags="0x30">
-    <title>0xD318 Curve - 16x1 U8</title>
-    <description>Directory 0xD0C6. Breakpoint pointers X=0xD10B. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="1" />
+    <title>0xD318 Full-load enrichment by RPM (% enrichment) - 16x1 U8</title>
+    <description>Directory 0xD0C6. Breakpoint pointers X=0xD10B. Percentage added to the fuel multiplier at 602A on the eligible RB8.2 path. B959 interpolates by RPM, then scales by 16 into 0394. Raw 36 adds 14.0625% of base fuel. RC2.4 and RB9.7 together zero this term. Other corrections, inhibits and offsets affect the final pulse. This is not a target AFR.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>RPM</units>
@@ -1499,11 +1959,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD318" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="16" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -1552,9 +2013,9 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd4ea" flags="0x30">
-    <title>0xD4EA Curve - 16x1 U8</title>
-    <description>Directory 0xD0C6. Breakpoint pointers X=0xD10B. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="1" />
+    <title>0xD4EA Full-load throttle threshold by RPM - 16x1 U8</title>
+    <description>Directory 0xD0C6. Breakpoint pointers X=0xD10B. 528D subtracts 0C37 from R32 with a floor at zero. Above the initial CE56 gate, 52C5 sets RC2.2 at or above this speed step. 968E then sets RB8.2. Higher values delay full-load recognition. Throttle angle conversion unverified.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
       <units>RPM</units>
@@ -1595,6 +2056,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD4EA" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="16" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>R33 raw</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -1605,11 +2067,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd504" flags="0x30">
-    <title>0xD504 Surface - 6x16 U8</title>
-    <description>Directory 0xD0C6. Breakpoint pointers X=0xD13D Y=0xD10B. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="1" />
+    <title>0xD504 Timing and enrichment input by speed - 6x16 U8</title>
+    <description>Directory 0xD0C6. Breakpoint pointers X=0xD13D Y=0xD10B. C3D7 selects a load and RPM step into 02F0. Used at 6410 and 688E. Also affects the high-load enrichment index, not a standalone timing target.</description>
+    <CATEGORYMEM index="0" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1653,6 +2116,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD504" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>raw counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -1663,11 +2127,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd568" flags="0x30">
-    <title>0xD568 Surface - 6x8 U8</title>
-    <description>Directory 0xD0C6. Breakpoint pointers X=0xD13D Y=0xD144. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="1" />
+    <title>0xD568 Timing and enrichment input by air temperature - 6x8 U8</title>
+    <description>Directory 0xD0C6. Breakpoint pointers X=0xD13D Y=0xD144. C3AA steps on intake air temperature and load into 02EE. Used by ignition at 640B and in the combined enrichment index at 6889.</description>
+    <CATEGORYMEM index="0" category="14" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1684,6 +2149,7 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>Intake temp raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1702,6 +2168,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD568" mmedelementsizebits="8" mmedrowcount="8" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>raw counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -1717,6 +2184,7 @@
     <CATEGORYMEM index="0" category="4" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1756,11 +2224,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd6b6" flags="0x30">
-    <title>0xD6B6 Surface - 6x6 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD602 Y=0xD5FB. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD6B6 Injection phase command A - shifted - 6x6 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD602 Y=0xD5FB. 59C3 selects A with RC9.2 set and 0CFA.6 clear. RPM and pulse word 029E select the command. Corrected and limited to 119 before 01AF. Angle origin unverified.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Pulse counts</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1777,22 +2246,24 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="19" />
-      <LABEL index="1" value="38" />
-      <LABEL index="2" value="63" />
-      <LABEL index="3" value="86" />
-      <LABEL index="4" value="109" />
-      <LABEL index="5" value="200" />
+      <LABEL index="0" value="608" />
+      <LABEL index="1" value="1216" />
+      <LABEL index="2" value="2016" />
+      <LABEL index="3" value="2752" />
+      <LABEL index="4" value="3488" />
+      <LABEL index="5" value="6400" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD6B6" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -1803,11 +2274,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd6de" flags="0x30">
-    <title>0xD6DE Surface - 6x6 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD602 Y=0xD5FB. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD6DE Injection phase command B - rest or fallback - 6x6 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD602 Y=0xD5FB. 59EE selects B at rest or on 0CFA.6. Shared brackets with A. Output to 0284 and 01AF after corrections. This is a separate command from pulse width.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Pulse counts</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1824,22 +2296,24 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="19" />
-      <LABEL index="1" value="38" />
-      <LABEL index="2" value="63" />
-      <LABEL index="3" value="86" />
-      <LABEL index="4" value="109" />
-      <LABEL index="5" value="200" />
+      <LABEL index="0" value="608" />
+      <LABEL index="1" value="1216" />
+      <LABEL index="2" value="2016" />
+      <LABEL index="3" value="2752" />
+      <LABEL index="4" value="3488" />
+      <LABEL index="5" value="6400" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD6DE" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -1940,11 +2414,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd756" flags="0x30">
-    <title>0xD756 Surface - 4x4 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD630 Y=0xD635. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD756 Transient load and RPM weight (% of transient) - 4x4 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD630 Y=0xD635. 2AB4 multiplies D76A by this weight. The display uses raw 128 as the 100% reference. A larger product can replace 039C and restart the transient. D7B2 shapes the addition at 60BE.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -1959,35 +2434,38 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="28" />
-      <LABEL index="1" value="47" />
-      <LABEL index="2" value="78" />
-      <LABEL index="3" value="125" />
+      <LABEL index="0" value="896" />
+      <LABEL index="1" value="1504" />
+      <LABEL index="2" value="2496" />
+      <LABEL index="3" value="4000" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD756" mmedelementsizebits="8" mmedrowcount="4" mmedcolcount="4" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of transient</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>199.21875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.78125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd76a" flags="0x30">
-    <title>0xD76A Surface - 6x4 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD63A Y=0xD641. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD76A Transient base enrichment by coolant and load change (% enrichment) - 6x4 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD63A Y=0xD641. Nominal addition at 100% D756 weight and 100% D7B2 envelope. Multiply by both displayed weights as fractions. 2AB4 uses coolant and magnitude 02D1 from 8F75. A larger product can select a different duration at D8C4.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2004,6 +2482,7 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>Change 02D1</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2018,11 +2497,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD76A" mmedelementsizebits="8" mmedrowcount="4" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>398.4375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*1.5625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -2033,6 +2513,7 @@
     <CATEGORYMEM index="0" category="4" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2073,11 +2554,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd7a0" flags="0x30">
-    <title>0xD7A0 Curve - 8x1 U16</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD5F2. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD7A0 Fuel multiplier change - RBB.5 set (% change) - 8x1 U16</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD5F2. Change from the usual 2048 term at 5F35. BB98 stores this coolant lookup at 0392. With RA2 neutral and no other corrections, -10% gives 90% of base fuel. Zero represents the normal term.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2107,31 +2589,33 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x02" mmedaddress="0xD7A0" mmedelementsizebits="16" mmedrowcount="1" mmedcolcount="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
-      <min>0</min>
-      <max>65535</max>
+      <units>% change</units>
+      <decimalpl>2</decimalpl>
+      <min>-50</min>
+      <max>1549.9755859375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.0244140625-50">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd7b2" flags="0x30">
-    <title>0xD7B2 Curve - 6x1 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD64B. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD7B2 Transient envelope (% of transient) - 6x1 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD64B. 2B56 indexes by remaining duration as a percentage. Scales the active D756 and D76A product. The ECU truncates to whole multiplier counts at 0396. Zero removes the transient addition.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>% duration remaining</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="0" />
-      <LABEL index="1" value="65" />
-      <LABEL index="2" value="134" />
-      <LABEL index="3" value="179" />
-      <LABEL index="4" value="250" />
-      <LABEL index="5" value="255" />
+      <LABEL index="0" value="0.0" />
+      <LABEL index="1" value="25.39" />
+      <LABEL index="2" value="52.34" />
+      <LABEL index="3" value="69.92" />
+      <LABEL index="4" value="97.66" />
+      <LABEL index="5" value="99.61" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -2149,11 +2633,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD7B2" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of transient</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -2202,11 +2687,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd7d0" flags="0x30">
-    <title>0xD7D0 Surface - 6x6 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD65C Y=0xD663. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD7D0 Base enrichment - RBB.5 set (% enrichment) - 6x6 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD65C Y=0xD663. Nominal addition at 100% coolant weight. 1FB5 scales this by D800 (038F) or D7F6 (0390) with RB8.3 set. 5F7C adds the result at 038C.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2223,37 +2709,40 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="30" />
-      <LABEL index="1" value="38" />
-      <LABEL index="2" value="50" />
-      <LABEL index="3" value="63" />
-      <LABEL index="4" value="108" />
-      <LABEL index="5" value="113" />
+      <LABEL index="0" value="960" />
+      <LABEL index="1" value="1216" />
+      <LABEL index="2" value="1600" />
+      <LABEL index="3" value="2016" />
+      <LABEL index="4" value="3456" />
+      <LABEL index="5" value="3616" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD7D0" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>199.21875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.78125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd7f6" flags="0x30">
-    <title>0xD7F6 Curve - 8x1 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD5F2. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD7F6 Coolant enrichment weight - 0390 (% of enrichment) - 8x1 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD5F2. BB60 uses coolant to set 0390. Active with RBB.5 and RB8.3 set. Scales D7D0 by this percentage at 1F72. Zero removes this addition at 5F7C.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2283,21 +2772,23 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD7F6" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd800" flags="0x30">
-    <title>0xD800 Curve - 8x1 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD5F2. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD800 Coolant enrichment weight - 038F (% of enrichment) - 8x1 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD5F2. BB60 uses coolant to set 038F. Active with RBB.5 set, RB8.3 clear. Scales D7D0 by this percentage at 1F72. Zero removes this addition at 5F7C.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2327,21 +2818,23 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD800" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd80a" flags="0x30">
-    <title>0xD80A Curve - 8x1 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD5F2. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD80A Coolant enrichment weight - 038E (% of enrichment) - 8x1 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD5F2. BB60 uses coolant to set 038E. Active with RBB.5 clear. Scales D816 by this percentage at 1F72. Zero removes this addition at 5F7C.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2371,21 +2864,23 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD80A" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd816" flags="0x30">
-    <title>0xD816 Surface - 6x6 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD65C Y=0xD663. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD816 Base enrichment - RBB.5 clear (% enrichment) - 6x6 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD65C Y=0xD663. Nominal addition at 100% coolant weight. 1F72 scales this by D80A (038E). 5F7C adds the result at 038C when eligible. Zero weight clears RB8.5.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2402,27 +2897,29 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="30" />
-      <LABEL index="1" value="38" />
-      <LABEL index="2" value="50" />
-      <LABEL index="3" value="63" />
-      <LABEL index="4" value="108" />
-      <LABEL index="5" value="113" />
+      <LABEL index="0" value="960" />
+      <LABEL index="1" value="1216" />
+      <LABEL index="2" value="1600" />
+      <LABEL index="3" value="2016" />
+      <LABEL index="4" value="3456" />
+      <LABEL index="5" value="3616" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD816" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>199.21875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.78125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -2468,19 +2965,20 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd846" flags="0x30">
-    <title>0xD846 Curve - 4x1 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD674. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD846 Overrun request ramp target - 4x1 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD674. A4AC ramps 02E8 down to this target. Zero represents 0x8000, the neutral timing correction at 64BF. Reaching the target sets RC0.3 and requests stage 6. Higher targets can shorten the ramp. Angle scale unverified.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="38" />
-      <LABEL index="1" value="50" />
-      <LABEL index="2" value="69" />
-      <LABEL index="3" value="125" />
+      <LABEL index="0" value="1216" />
+      <LABEL index="1" value="1600" />
+      <LABEL index="2" value="2208" />
+      <LABEL index="3" value="4000" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -2498,11 +2996,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD846" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="4" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>timing counts</units>
       <decimalpl>0</decimalpl>
-      <min>0</min>
-      <max>255</max>
+      <min>-128</min>
+      <max>127</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X-128">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -2513,14 +3012,15 @@
     <CATEGORYMEM index="0" category="4" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="38" />
-      <LABEL index="1" value="50" />
-      <LABEL index="2" value="69" />
-      <LABEL index="3" value="125" />
+      <LABEL index="0" value="1216" />
+      <LABEL index="1" value="1600" />
+      <LABEL index="2" value="2208" />
+      <LABEL index="3" value="4000" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -2846,19 +3346,20 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd8bc" flags="0x30">
-    <title>0xD8BC Curve - 4x1 U8</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD687. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD8BC Transient countdown decrement - 4x1 U8</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD687. 2B88 subtracts the RPM step from 039A, doubled with RB6.3 set. Higher values shorten the transient. Zero can stall recovery.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="31" />
-      <LABEL index="1" value="63" />
-      <LABEL index="2" value="94" />
-      <LABEL index="3" value="125" />
+      <LABEL index="0" value="992" />
+      <LABEL index="1" value="2016" />
+      <LABEL index="2" value="3008" />
+      <LABEL index="3" value="4000" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -2876,6 +3377,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD8BC" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="4" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>counter units</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -2886,11 +3388,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd8c4" flags="0x30">
-    <title>0xD8C4 Surface - 6x4 U16</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD63A Y=0xD68C. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD8C4 Transient duration - 6x4 U16</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD63A Y=0xD68C. A new larger amplitude selects a step by coolant and product high byte. 0398 holds the duration and 039A starts one count lower. D8BC consumes it. Time per count unverified.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2907,6 +3410,7 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>Product high byte</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -2921,6 +3425,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x02" mmedaddress="0xD8C4" mmedelementsizebits="16" mmedrowcount="4" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>counter units</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>65535</max>
@@ -2973,19 +3478,20 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd8fe" flags="0x30">
-    <title>0xD8FE Curve - 4x1 U16</title>
-    <description>Directory 0xD59A. Breakpoint pointers X=0xD698. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="4" />
+    <title>0xD8FE Overrun request ramp decrement - 4x1 U16</title>
+    <description>Directory 0xD59A. Breakpoint pointers X=0xD698. 5888 subtracts the RPM step from 02E8 with a floor at zero, doubled with RB6.3 set. A larger step reaches D846 earlier. One count equals 256 ramp units.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="56" />
-      <LABEL index="1" value="62" />
-      <LABEL index="2" value="94" />
-      <LABEL index="3" value="125" />
+      <LABEL index="0" value="1792" />
+      <LABEL index="1" value="1984" />
+      <LABEL index="2" value="3008" />
+      <LABEL index="3" value="4000" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -3003,11 +3509,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x02" mmedaddress="0xD8FE" mmedelementsizebits="16" mmedrowcount="1" mmedcolcount="4" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>timing counts/pass</units>
+      <decimalpl>4</decimalpl>
       <min>0</min>
-      <max>65535</max>
+      <max>255.99609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X/256">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -3018,14 +3525,15 @@
     <CATEGORYMEM index="0" category="4" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="56" />
-      <LABEL index="1" value="62" />
-      <LABEL index="2" value="94" />
-      <LABEL index="3" value="125" />
+      <LABEL index="0" value="1792" />
+      <LABEL index="1" value="1984" />
+      <LABEL index="2" value="3008" />
+      <LABEL index="3" value="4000" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -3101,6 +3609,7 @@
     <CATEGORYMEM index="0" category="4" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3186,14 +3695,15 @@
     <CATEGORYMEM index="0" category="4" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="56" />
-      <LABEL index="1" value="62" />
-      <LABEL index="2" value="94" />
-      <LABEL index="3" value="125" />
+      <LABEL index="0" value="1792" />
+      <LABEL index="1" value="1984" />
+      <LABEL index="2" value="3008" />
+      <LABEL index="3" value="4000" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -3226,6 +3736,7 @@
     <CATEGORYMEM index="0" category="5" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3271,6 +3782,7 @@
     <CATEGORYMEM index="0" category="5" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3308,11 +3820,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd9c2" flags="0x30">
-    <title>0xD9C2 Surface - 6x6 U8</title>
-    <description>Directory 0xD94E. Breakpoint pointers X=0xD96C Y=0xD974. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="5" />
+    <title>0xD9C2 Post-start enrichment decay (% of enrichment) - 6x6 U8</title>
+    <description>Directory 0xD94E. Breakpoint pointers X=0xD96C Y=0xD974. 9FB3 uses counter 037C with cached coolant brackets. A024 applies this percentage of D9FE to 037E. Zero removes the addition.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3329,6 +3842,7 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>Counter 037C</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3345,21 +3859,23 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD9C2" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd9ea" flags="0x30">
-    <title>0xD9EA Surface - 4x4 U8</title>
-    <description>Directory 0xD94E. Breakpoint pointers X=0xD982 Y=0xD988. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="5" />
+    <title>0xD9EA Start injection decay (% retained) - 4x4 U8</title>
+    <description>Directory 0xD94E. Breakpoint pointers X=0xD982 Y=0xD988. A72D uses counter 037C and coolant. Multiply DA0E by this fraction and the coolant factor at A78C. A797 truncates the resulting pulse.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3374,6 +3890,7 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>Counter 037C</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3388,21 +3905,23 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD9EA" mmedelementsizebits="8" mmedrowcount="4" mmedcolcount="4" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% retained</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xd9fe" flags="0x30">
-    <title>0xD9FE Surface - 6x2 U8</title>
-    <description>Directory 0xD94E. Breakpoint pointers X=0xD96C Y=0xD992. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="5" />
+    <title>0xD9FE Post-start base enrichment (% enrichment) - 6x2 U8</title>
+    <description>Directory 0xD94E. Breakpoint pointers X=0xD96C Y=0xD992. Nominal addition at 100% D9C2. 9F65 uses intake temperature 023D and coolant 023E. A024 scales by D9C2. Added at 5F6B while RB8.6 is set.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3419,6 +3938,7 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>Intake temp raw</units>
       <indexcount>2</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3431,21 +3951,23 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xD9FE" mmedelementsizebits="8" mmedrowcount="2" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>398.4375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*1.5625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xda0e" flags="0x30">
-    <title>0xDA0E Surface - 6x3 U16</title>
-    <description>Directory 0xD94E. Breakpoint pointers X=0xD96C Y=0xD968. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="5" />
+    <title>0xDA0E Start injection base - 6x3 U16</title>
+    <description>Directory 0xD94E. Breakpoint pointers X=0xD96C Y=0xD968. A702 interpolates coolant and fine RPM into 0378. A78C multiplies by the start decay and an optional coolant factor before replacing 034C. Higher values add fuel.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3476,6 +3998,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x02" mmedaddress="0xDA0E" mmedelementsizebits="16" mmedrowcount="3" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>pulse counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>65535</max>
@@ -3486,11 +4009,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xda34" flags="0x30">
-    <title>0xDA34 Curve - 6x1 U8</title>
-    <description>Directory 0xD94E. Breakpoint pointers X=0xD96C. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="5" />
+    <title>0xDA34 Start injection coolant factor (% retained) - 6x1 U8</title>
+    <description>Directory 0xD94E. Breakpoint pointers X=0xD96C. A76B selects this weight with RBA.4 set, otherwise 255/256. A78C applies it with D9EA to DA0E. The separate 9E0C path uses (raw + 1)/256 with RBA.4 clear, one raw step above this display.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3518,11 +4042,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDA34" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% retained</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -3533,6 +4058,7 @@
     <CATEGORYMEM index="0" category="5" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3615,6 +4141,7 @@
     <CATEGORYMEM index="0" category="5" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3775,11 +4302,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdaec" flags="0x30">
-    <title>0xDAEC Curve - 3x1 U8</title>
-    <description>Directory 0xDA5E. Breakpoint pointers X=0xDA9A. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="6" />
+    <title>0xDAEC Start-state speed threshold - 3x1 U8</title>
+    <description>Directory 0xDA5E. Breakpoint pointers X=0xDA9A. 92EF and 9E09 use coolant to set 04DE. At 9446 the start-state check continues at 944F when fine speed R9C reaches this value. Otherwise it branches to 9538. Resolution is 8 RPM.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -3804,11 +4332,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDAEC" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>2040</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*8">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -4362,6 +4891,7 @@
     <CATEGORYMEM index="0" category="6" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -4482,6 +5012,7 @@
     <CATEGORYMEM index="0" category="6" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -4521,6 +5052,7 @@
     <CATEGORYMEM index="0" category="6" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Coolant raw</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -4772,11 +5304,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdc54" flags="0x30">
-    <title>0xDC54 Surface - 6x6 U8</title>
-    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC20 Y=0xDC27. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="8" />
+    <title>0xDC54 Lambda feedback decrease - RA4 bits 1:0 = 11 (% fuel per gain unit) - 6x6 U8</title>
+    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC20 Y=0xDC27. 7645 interpolates load and speed. Multiply this magnitude by CE7B for the nominal fuel multiplier decrease per update. 7959 combines 025C with 0288 to form RA2. Limits, other modes and truncation at 5F2C affect the delivered step. This is feedback sensitivity, not target AFR.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -4793,37 +5326,40 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="25" />
-      <LABEL index="1" value="31" />
-      <LABEL index="2" value="47" />
-      <LABEL index="3" value="62" />
-      <LABEL index="4" value="100" />
-      <LABEL index="5" value="144" />
+      <LABEL index="0" value="800" />
+      <LABEL index="1" value="992" />
+      <LABEL index="2" value="1504" />
+      <LABEL index="3" value="1984" />
+      <LABEL index="4" value="3200" />
+      <LABEL index="5" value="4608" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDC54" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% fuel per gain unit</units>
+      <decimalpl>4</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>0.38909912109375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.00152587890625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdc7c" flags="0x30">
-    <title>0xDC7C Surface - 6x6 U8</title>
-    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC20 Y=0xDC27. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="8" />
+    <title>0xDC7C Lambda feedback decrease - RA4 bits 1:0 = 01 (% fuel per gain unit) - 6x6 U8</title>
+    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC20 Y=0xDC27. 7645 interpolates load and speed. Multiply this magnitude by CE7C for the nominal fuel multiplier decrease per update. 7959 combines 025C with 0288 to form RA2. Limits, other modes and truncation at 5F2C affect the delivered step. This is feedback sensitivity, not target AFR.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -4840,37 +5376,40 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="25" />
-      <LABEL index="1" value="31" />
-      <LABEL index="2" value="47" />
-      <LABEL index="3" value="62" />
-      <LABEL index="4" value="100" />
-      <LABEL index="5" value="144" />
+      <LABEL index="0" value="800" />
+      <LABEL index="1" value="992" />
+      <LABEL index="2" value="1504" />
+      <LABEL index="3" value="1984" />
+      <LABEL index="4" value="3200" />
+      <LABEL index="5" value="4608" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDC7C" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% fuel per gain unit</units>
+      <decimalpl>4</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>0.38909912109375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.00152587890625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdca4" flags="0x30">
-    <title>0xDCA4 Surface - 6x6 U8</title>
-    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC20 Y=0xDC27. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="8" />
+    <title>0xDCA4 Lambda feedback increase - RA4 bits 1:0 = 00 (% fuel per gain unit) - 6x6 U8</title>
+    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC20 Y=0xDC27. 7645 interpolates load and speed. Multiply this magnitude by CE7B for the nominal fuel multiplier increase per update. 7959 combines 025C with 0288 to form RA2. Limits, other modes and truncation at 5F2C affect the delivered step. This is feedback sensitivity, not target AFR.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -4887,37 +5426,40 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="25" />
-      <LABEL index="1" value="31" />
-      <LABEL index="2" value="47" />
-      <LABEL index="3" value="62" />
-      <LABEL index="4" value="100" />
-      <LABEL index="5" value="144" />
+      <LABEL index="0" value="800" />
+      <LABEL index="1" value="992" />
+      <LABEL index="2" value="1504" />
+      <LABEL index="3" value="1984" />
+      <LABEL index="4" value="3200" />
+      <LABEL index="5" value="4608" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDCA4" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% fuel per gain unit</units>
+      <decimalpl>4</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>0.38909912109375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.00152587890625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdccc" flags="0x30">
-    <title>0xDCCC Surface - 6x6 U8</title>
-    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC20 Y=0xDC27. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="8" />
+    <title>0xDCCC Lambda feedback increase - RA4 bits 1:0 = 10 (% fuel per gain unit) - 6x6 U8</title>
+    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC20 Y=0xDC27. 7645 interpolates load and speed. Multiply this magnitude by CE7C for the nominal fuel multiplier increase per update. 7959 combines 025C with 0288 to form RA2. Limits, other modes and truncation at 5F2C affect the delivered step. This is feedback sensitivity, not target AFR.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -4934,27 +5476,29 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>6</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="25" />
-      <LABEL index="1" value="31" />
-      <LABEL index="2" value="47" />
-      <LABEL index="3" value="62" />
-      <LABEL index="4" value="100" />
-      <LABEL index="5" value="144" />
+      <LABEL index="0" value="800" />
+      <LABEL index="1" value="992" />
+      <LABEL index="2" value="1504" />
+      <LABEL index="3" value="1984" />
+      <LABEL index="4" value="3200" />
+      <LABEL index="5" value="4608" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDCCC" mmedelementsizebits="8" mmedrowcount="6" mmedcolcount="6" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% fuel per gain unit</units>
+      <decimalpl>4</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>0.38909912109375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.00152587890625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -5007,11 +5551,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdd1a" flags="0x30">
-    <title>0xDD1A Curve - 4x1 U8</title>
-    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC3C. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="8" />
+    <title>0xDD1A High-load enrichment correction (% enrichment) - 4x1 U8</title>
+    <description>Directory 0xDC0C. Breakpoint pointers X=0xDC3C. 6889 combines 02EE, 02F0 and mean timing trim 0300 into index 02A6. At 6865 an active RB8.2 or both speed and load above CEA7 and CE94 permit lookup. When passed through 0368, 5F5D adds this percentage of base fuel to the multiplier. Other gates can inhibit or limit it.</description>
+    <CATEGORYMEM index="0" category="12" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Index 02A6</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5037,11 +5582,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDD1A" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="4" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% enrichment</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>99.609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.390625">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
@@ -5131,23 +5677,24 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdd8c" flags="0x30">
-    <title>0xDD8C Curve - 8x1 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD66. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDD8C Sensor gain command by RPM (% digital gain) - 8x1 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD66. 7056 reuses DD98 speed brackets. The largest filtered channel influences 0308. 70EF scales the gain high byte by this percentage and exports the truncated result to R17 and 030A, capped at 255. Physical amplifier response unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="42" />
-      <LABEL index="2" value="68" />
-      <LABEL index="3" value="96" />
-      <LABEL index="4" value="122" />
-      <LABEL index="5" value="149" />
-      <LABEL index="6" value="176" />
-      <LABEL index="7" value="203" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="1344" />
+      <LABEL index="2" value="2176" />
+      <LABEL index="3" value="3072" />
+      <LABEL index="4" value="3904" />
+      <LABEL index="5" value="4768" />
+      <LABEL index="6" value="5632" />
+      <LABEL index="7" value="6496" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -5165,21 +5712,23 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDD8C" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% digital gain</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>199.21875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*0.78125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdd98" flags="0x30">
-    <title>0xDD98 Surface - 4x8 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD6F Y=0xDD66. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDD98 Retard floor and fault fallback - 4x8 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD6F Y=0xDD66. 701F interpolates current RA1 and R9D. 0740 limits the minimum correction at 6E3D. 6A4D also selects it on paired faults. Zero displayed means neutral. More negative allows deeper retard. No conversion to crank degrees verified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Load (RA1)</units>
       <indexcount>4</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5194,39 +5743,42 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>8</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="42" />
-      <LABEL index="2" value="68" />
-      <LABEL index="3" value="96" />
-      <LABEL index="4" value="122" />
-      <LABEL index="5" value="149" />
-      <LABEL index="6" value="176" />
-      <LABEL index="7" value="203" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="1344" />
+      <LABEL index="2" value="2176" />
+      <LABEL index="3" value="3072" />
+      <LABEL index="4" value="3904" />
+      <LABEL index="5" value="4768" />
+      <LABEL index="6" value="5632" />
+      <LABEL index="7" value="6496" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDD98" mmedelementsizebits="8" mmedrowcount="8" mmedcolcount="4" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>trim counts</units>
       <decimalpl>0</decimalpl>
-      <min>0</min>
-      <max>255</max>
+      <min>-128</min>
+      <max>127</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X-128">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xddbc" flags="0x30">
-    <title>0xDDBC Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDDBC Detection threshold - slot 0 (% of reference) - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6CD1 dispatches by internal slot 0. Step lookup on held load and speed. 6D1E takes this percentage of reference 03CE, rounds down, then applies CE68 if 0246.1 is set. A higher threshold can mask knock. Slot order is ECU order.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5240,47 +5792,50 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDDBC" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of reference</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>796.875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*3.125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xddf0" flags="0x30">
-    <title>0xDDF0 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDDF0 Detection threshold - slot 1 (% of reference) - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6CD1 dispatches by internal slot 1. Step lookup on held load and speed. 6D1E takes this percentage of reference 03CE, rounds down, then applies CE68 if 0246.1 is set. A higher threshold can mask knock. Slot order is ECU order.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5294,47 +5849,50 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDDF0" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of reference</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>796.875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*3.125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xde24" flags="0x30">
-    <title>0xDE24 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDE24 Detection threshold - slot 2 (% of reference) - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6CD1 dispatches by internal slot 2. Step lookup on held load and speed. 6D1E takes this percentage of reference 03CE, rounds down, then applies CE68 if 0246.1 is set. A higher threshold can mask knock. Slot order is ECU order.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5348,47 +5906,50 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDE24" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of reference</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>796.875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*3.125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xde58" flags="0x30">
-    <title>0xDE58 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDE58 Detection threshold - slot 3 (% of reference) - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6CD1 dispatches by internal slot 3. Step lookup on held load and speed. 6D1E takes this percentage of reference 03CE, rounds down, then applies CE68 if 0246.1 is set. A higher threshold can mask knock. Slot order is ECU order.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5402,47 +5963,50 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDE58" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of reference</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>796.875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*3.125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xde8c" flags="0x30">
-    <title>0xDE8C Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDE8C Detection threshold - slot 4 (% of reference) - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6CD1 dispatches by internal slot 4. Step lookup on held load and speed. 6D1E takes this percentage of reference 03CE, rounds down, then applies CE68 if 0246.1 is set. A higher threshold can mask knock. Slot order is ECU order.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5456,47 +6020,50 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDE8C" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of reference</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>796.875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*3.125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdec0" flags="0x30">
-    <title>0xDEC0 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDEC0 Detection threshold - slot 5 (% of reference) - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6CD1 dispatches by internal slot 5. Step lookup on held load and speed. 6D1E takes this percentage of reference 03CE, rounds down, then applies CE68 if 0246.1 is set. A higher threshold can mask knock. Slot order is ECU order.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5510,47 +6077,50 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDEC0" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>% of reference</units>
+      <decimalpl>2</decimalpl>
       <min>0</min>
-      <max>255</max>
+      <max>796.875</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X*3.125">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdef4" flags="0x30">
-    <title>0xDEF4 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDEF4 Sensor command A - slot 0 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 0. Subtract upper nibble of 02F1, floor at zero, then send to 0135/0136 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5564,32 +6134,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDEF4" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -5600,11 +6172,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdf28" flags="0x30">
-    <title>0xDF28 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDF28 Sensor command A - slot 1 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 1. Subtract upper nibble of 02F1, floor at zero, then send to 0135/0136 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5618,32 +6191,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDF28" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -5654,11 +6229,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdf5c" flags="0x30">
-    <title>0xDF5C Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDF5C Sensor command A - slot 2 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 2. Subtract upper nibble of 02F1, floor at zero, then send to 0135/0136 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5672,32 +6248,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDF5C" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -5708,11 +6286,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdf90" flags="0x30">
-    <title>0xDF90 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDF90 Sensor command A - slot 3 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 3. Subtract upper nibble of 02F1, floor at zero, then send to 0135/0136 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5726,32 +6305,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDF90" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -5762,11 +6343,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdfc4" flags="0x30">
-    <title>0xDFC4 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDFC4 Sensor command A - slot 4 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 4. Subtract upper nibble of 02F1, floor at zero, then send to 0135/0136 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5780,32 +6362,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDFC4" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -5816,11 +6400,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xdff8" flags="0x30">
-    <title>0xDFF8 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xDFF8 Sensor command A - slot 5 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 5. Subtract upper nibble of 02F1, floor at zero, then send to 0135/0136 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5834,32 +6419,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xDFF8" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -5870,11 +6457,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe02c" flags="0x30">
-    <title>0xE02C Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE02C Sensor command B - slot 0 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 0. Subtract upper nibble of 02F1, floor at zero, then send to 0137/0138 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5888,32 +6476,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xE02C" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -5924,11 +6514,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe060" flags="0x30">
-    <title>0xE060 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE060 Sensor command B - slot 1 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 1. Subtract upper nibble of 02F1, floor at zero, then send to 0137/0138 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5942,32 +6533,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xE060" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -5978,11 +6571,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe094" flags="0x30">
-    <title>0xE094 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE094 Sensor command B - slot 2 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 2. Subtract upper nibble of 02F1, floor at zero, then send to 0137/0138 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -5996,32 +6590,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xE094" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -6032,11 +6628,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe0c8" flags="0x30">
-    <title>0xE0C8 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE0C8 Sensor command B - slot 3 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 3. Subtract upper nibble of 02F1, floor at zero, then send to 0137/0138 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -6050,32 +6647,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xE0C8" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -6086,11 +6685,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe0fc" flags="0x30">
-    <title>0xE0FC Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE0FC Sensor command B - slot 4 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 4. Subtract upper nibble of 02F1, floor at zero, then send to 0137/0138 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -6104,32 +6704,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xE0FC" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -6140,11 +6742,12 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe130" flags="0x30">
-    <title>0xE130 Surface - 3x16 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE130 Sensor command B - slot 5 - 3x16 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD74 Y=0xDD78. 6956 dispatches ahead by index (R99 + 1) modulo 6. Step lookup for slot 5. Subtract upper nibble of 02F1, floor at zero, then send to 0137/0138 by parity. Stored with its partner at 03C2 + twice the slot. Downstream units unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>Held load RAA</units>
       <indexcount>3</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
@@ -6158,32 +6761,34 @@
     </XDFAXIS>
     <XDFAXIS id="y" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="-32" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xE130" mmedelementsizebits="8" mmedrowcount="16" mmedcolcount="3" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>command counts</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -6194,31 +6799,32 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe162" flags="0x30">
-    <title>0xE162 Curve - 16x1 U8</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE162 Minimum load for event comparison - 16x1 U8</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD78. 6C3E selects a step by held speed. RAA below this value takes the recovery branch at 6D83. Raising it excludes more load cells from detection.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -6236,6 +6842,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x00" mmedaddress="0xE162" mmedelementsizebits="8" mmedrowcount="1" mmedcolcount="16" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>load index</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>255</max>
@@ -6246,31 +6853,32 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe174" flags="0x30">
-    <title>0xE174 Curve - 16x1 U16</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE174 Transient threshold - 16x1 U16</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD78. 5B5A estimates RPM/s as the change from the previous same-slot RPM times current RPM divided by 120. 6EC4 compares the magnitude at 02B8 with this step. At or above it, 0246 bit 0 selects CE73 instead of CE72. Bit 1 can also hold CE73.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -6288,6 +6896,7 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x02" mmedaddress="0xE174" mmedelementsizebits="16" mmedrowcount="1" mmedcolcount="16" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM/s (estimated)</units>
       <decimalpl>0</decimalpl>
       <min>0</min>
       <max>65535</max>
@@ -6298,31 +6907,32 @@
     </XDFAXIS>
   </XDFTABLE>
   <XDFTABLE uniqueid="0xe196" flags="0x30">
-    <title>0xE196 Curve - 16x1 U16</title>
-    <description>Directory 0xDD34. Breakpoint pointers X=0xDD78. Raw cells. Function unconfirmed.</description>
-    <CATEGORYMEM index="0" category="9" />
+    <title>0xE196 Recovery per eligible quiet sample - 16x1 U16</title>
+    <description>Directory 0xDD34. Breakpoint pointers X=0xDD78. 6DC4 adds this step below the event threshold with recovery enabled. Recovery stops at neutral. Higher values return timing faster. The angle per trim count is unverified.</description>
+    <CATEGORYMEM index="0" category="13" />
     <XDFAXIS id="x" uniqueid="0x0">
       <EMBEDDEDDATA mmedelementsizebits="8" mmedmajorstridebits="0" mmedminorstridebits="0" />
+      <units>RPM</units>
       <indexcount>16</indexcount>
       <datatype>0</datatype>
       <unittype>0</unittype>
       <DALINK index="0" />
-      <LABEL index="0" value="15" />
-      <LABEL index="1" value="25" />
-      <LABEL index="2" value="31" />
-      <LABEL index="3" value="38" />
-      <LABEL index="4" value="47" />
-      <LABEL index="5" value="54" />
-      <LABEL index="6" value="62" />
-      <LABEL index="7" value="78" />
-      <LABEL index="8" value="94" />
-      <LABEL index="9" value="109" />
-      <LABEL index="10" value="125" />
-      <LABEL index="11" value="141" />
-      <LABEL index="12" value="156" />
-      <LABEL index="13" value="172" />
-      <LABEL index="14" value="188" />
-      <LABEL index="15" value="195" />
+      <LABEL index="0" value="480" />
+      <LABEL index="1" value="800" />
+      <LABEL index="2" value="992" />
+      <LABEL index="3" value="1216" />
+      <LABEL index="4" value="1504" />
+      <LABEL index="5" value="1728" />
+      <LABEL index="6" value="1984" />
+      <LABEL index="7" value="2496" />
+      <LABEL index="8" value="3008" />
+      <LABEL index="9" value="3488" />
+      <LABEL index="10" value="4000" />
+      <LABEL index="11" value="4512" />
+      <LABEL index="12" value="4992" />
+      <LABEL index="13" value="5504" />
+      <LABEL index="14" value="6016" />
+      <LABEL index="15" value="6240" />
       <MATH equation="X">
         <VAR id="X" />
       </MATH>
@@ -6340,11 +6950,12 @@
     </XDFAXIS>
     <XDFAXIS id="z">
       <EMBEDDEDDATA mmedtypeflags="0x02" mmedaddress="0xE196" mmedelementsizebits="16" mmedrowcount="1" mmedcolcount="16" mmedmajorstridebits="0" mmedminorstridebits="0" />
-      <decimalpl>0</decimalpl>
+      <units>trim counts/sample</units>
+      <decimalpl>4</decimalpl>
       <min>0</min>
-      <max>65535</max>
+      <max>255.99609375</max>
       <outputtype>1</outputtype>
-      <MATH equation="X">
+      <MATH equation="X/256">
         <VAR id="X" />
       </MATH>
     </XDFAXIS>
