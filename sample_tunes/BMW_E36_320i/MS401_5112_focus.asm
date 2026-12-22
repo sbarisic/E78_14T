@@ -840,12 +840,144 @@
 9BFF  61 3e 00 50          AND    R50, #003E
 9C03  fb                   EI
 
+9C87  fa                   DI
+; Queue rev limiter task A056
+9C88  a1 56 a0 24          LD     R24, #A056
+9C8C  c3 51 5e 04 24       ST     [R50+45E], R24
+9C91  65 02 00 50          ADD    R50, #0002
+9C95  61 3e 00 50          AND    R50, #003E
+9C99  fb                   EI
+
 9C9D  fa                   DI
 9C9E  a1 ab 63 24          LD     R24, #63AB
 9CA2  c3 51 5e 04 24       ST     [R50+45E], R24
 9CA7  65 02 00 50          ADD    R50, #0002
 9CAB  61 3e 00 50          AND    R50, #003E
 9CAF  fb                   EI
+
+A056  fd                   NOP
+A057  fd                   NOP
+A058  fd                   NOP
+A059  fd                   NOP
+A05A  fd                   NOP
+A05B  fd                   NOP
+A05C  fd                   NOP
+A05D  fd                   NOP
+A05E  fd                   NOP
+A05F  fd                   NOP
+; Select entry threshold in R6C, 32 rpm per count
+A060  36 c5 03             JBC    RC5.6, A066
+A063  3d c5 4c             JBS    RC5.5, A0B2
+A066  b3 01 fa 0c 68       LDB    R68, [0CFA]
+A06B  73 01 7d 0c 68       ANDB   R68, [0C7D]
+A070  3e 68 3f             JBS    R68.6, A0B2
+A073  b3 01 78 0c 68       LDB    R68, [0C78]
+A078  93 01 ff 0c 68       ORB    R68, [0CFF]
+A07D  3e 68 39             JBS    R68.6, A0B9
+A080  34 c5 08             JBC    RC5.4, A08B
+A083  b3 01 dc 0c 68       LDB    R68, [0CDC]
+A088  39 68 0b             JBS    R68.1, A096
+A08B  b3 01 e1 0c 68       LDB    R68, [0CE1]
+A090  36 68 3c             JBC    R68.6, A0CF
+A093  30 68 39             JBC    R68.0, A0CF
+A096  3e c5 19             JBS    RC5.6, A0B2
+; Interpolate CFEC via RAM pointer 05DE using R33
+A099  b0 33 68             LDB    R68, R33
+A09C  a3 01 de 05 6e       LD     R6E, [05DE]
+A0A1  69 02 00 6e          SUB    R6E, #0002
+A0A5  ef d8 b2             LCALL  5380
+A0A8  a3 01 de 05 6e       LD     R6E, [05DE]
+A0AD  ef 76 b4             LCALL  5526
+A0B0  20 22                SJMP   A0D4
+; CE9E reduced entry
+A0B2  b3 85 58 00 6c       LDB    R6C, [R84+58]
+A0B7  20 1b                SJMP   A0D4
+; CE9F alternate entry
+A0B9  b3 85 59 00 6c       LDB    R6C, [R84+59]
+A0BE  20 14                SJMP   A0D4
+
+; CE9D normal entry
+A0CF  b3 85 57 00 6c       LDB    R6C, [R84+57]
+; Check for low-speed reset using CEBD
+A0D4  9b 85 77 00 9d       CMPB   R9D, [R84+77]
+A0D9  db 32                JC     A10D
+A0DB  3a bc 03             JBS    RBC.2, A0E1
+A0DE  30 bb 2c             JBC    RBB.0, A10D
+A0E1  9b 85 77 00 6c       CMPB   R6C, [R84+77]
+A0E6  d1 25                JNH    A10D
+A0E8  b3 01 bc 00 68       LDB    R68, [00BC]
+A0ED  71 f8 68             ANDB   R68, #F8
+A0F0  c7 01 bc 00 68       STB    [00BC], R68
+A0F5  c7 01 b8 03 00       STB    [03B8], R00
+A0FA  b0 bb 68             LDB    R68, RBB
+A0FD  71 fc 68             ANDB   R68, #FC
+A100  c4 bb 68             STB    RBB, R68
+A103  c7 01 b6 03 00       STB    [03B6], R00
+A108  ef 9c 0f             LCALL  B0A7
+A10B  20 a9                SJMP   A1B6
+A10D  38 bb 02             JBS    RBB.0, A112
+A110  20 84                SJMP   A196
+; CEA2 rapid escalation bypasses delay while active
+A112  9b 85 5c 00 9d       CMPB   R9D, [R84+5C]
+A117  db 20                JC     A139
+; Subtract CEA1 with a floor of zero. Equal bin holds stage and timer.
+A119  5b 85 5b 00 6c 68    SUBB   R68, R6C, [R84+5B]
+A11F  db 02                JC     A123
+A121  11 68                CLRB   R68
+A123  98 68 9d             CMPB   R9D, R68
+A126  d3 2a                JNC    A152
+A128  d7 02                JNE    A12C
+A12A  20 8a                SJMP   A1B6
+A12C  91 02 bb             ORB    RBB, #02
+A12F  a3 01 b4 03 68       LD     R68, [03B4]
+A134  88 00 68             CMP    R68, R00
+A137  d7 4b                JNE    A184
+; Raise request 03B6 by one, limited to six
+A139  91 02 bb             ORB    RBB, #02
+A13C  b3 01 b6 03 6a       LDB    R6A, [03B6]
+A141  99 06 6a             CMPB   R6A, #06
+A144  db 37                JC     A17D
+A146  17 6a                INCB   R6A
+A148  c7 01 b6 03 6a       STB    [03B6], R6A
+A14D  ef 57 0f             LCALL  B0A7
+A150  20 2b                SJMP   A17D
+; First recovery step bypasses delay
+A152  31 bb 05             JBC    RBB.1, A15A
+A155  71 fd bb             ANDB   RBB, #FD
+A158  20 0a                SJMP   A164
+A15A  a3 01 b4 03 68       LD     R68, [03B4]
+A15F  88 00 68             CMP    R68, R00
+A162  d7 20                JNE    A184
+A164  b3 01 b6 03 6a       LDB    R6A, [03B6]
+A169  98 6a 00             CMPB   R00, R6A
+A16C  d7 05                JNE    A173
+A16E  71 fe bb             ANDB   RBB, #FE
+A171  20 02                SJMP   A175
+A173  15 6a                DECB   R6A
+A175  c7 01 b6 03 6a       STB    [03B6], R6A
+A17A  ef 2a 0f             LCALL  B0A7
+; Reload the 16-bit counter from CDFE
+A17D  a3 87 26 00 68       LD     R68, [R86+26]
+A182  20 0b                SJMP   A18F
+; Decrement once, twice when RB6.3 is set
+A184  05 68                DEC    R68
+A186  33 b6 06             JBC    RB6.3, A18F
+A189  05 68                DEC    R68
+A18B  db 02                JC     A18F
+A18D  01 68                CLR    R68
+A18F  c3 01 b4 03 68       ST     [03B4], R68
+A194  20 20                SJMP   A1B6
+; Inactive. Request stage 1 at or above the selected limit.
+A196  98 6c 9d             CMPB   R9D, R6C
+A199  d3 1b                JNC    A1B6
+A19B  91 03 bb             ORB    RBB, #03
+A19E  b1 01 6a             LDB    R6A, #01
+A1A1  c7 01 b6 03 6a       STB    [03B6], R6A
+A1A6  ef fe 0e             LCALL  B0A7
+A1A9  a3 87 26 00 68       LD     R68, [R86+26]
+A1AE  c3 01 b4 03 68       ST     [03B4], R68
+A1B3  71 bf a4             ANDB   RA4, #BF
+A1B6  e7 d9 04             LJMP   A692
 
 A6C8  b0 9c 68             LDB    R68, R9C
 A6CB  a3 01 66 06 6e       LD     R6E, [0666]
@@ -858,6 +990,39 @@ A6E5  ef d1 ac             LCALL  53B9
 A6E8  a3 01 6e 06 6e       LD     R6E, [066E]
 A6ED  ef 36 ae             LCALL  5526
 A6F0  c7 01 d6 02 6c       STB    [02D6], R6C
+
+; Combine requests and send the resulting stage to 01D3
+B0A7  11 6c                CLRB   R6C
+B0A9  38 b6 0b             JBS    RB6.0, B0B7
+B0AC  3a bb 0d             JBS    RBB.2, B0BC
+B0AF  38 bb 0f             JBS    RBB.0, B0C1
+B0B2  3a bc 22             JBS    RBC.2, B0D7
+B0B5  20 25                SJMP   B0DC
+B0B7  b1 06 6c             LDB    R6C, #06
+B0BA  20 39                SJMP   B0F5
+B0BC  b1 06 6c             LDB    R6C, #06
+B0BF  20 23                SJMP   B0E4
+B0C1  32 bc 0c             JBC    RBC.2, B0D0
+B0C4  b3 01 b8 03 68       LDB    R68, [03B8]
+B0C9  9b 01 b6 03 68       CMPB   R68, [03B6]
+B0CE  d9 07                JH     B0D7
+B0D0  b3 01 b6 03 6c       LDB    R6C, [03B6]
+B0D5  20 05                SJMP   B0DC
+B0D7  b3 01 b8 03 6c       LDB    R6C, [03B8]
+B0DC  3b c0 0d             JBS    RC0.3, B0EC
+B0DF  99 06 6c             CMPB   R6C, #06
+B0E2  d3 0b                JNC    B0EF
+B0E4  91 04 c8             ORB    RC8, #04
+B0E7  c4 0f c8             STB    R0F, RC8
+B0EA  20 09                SJMP   B0F5
+B0EC  b1 06 6c             LDB    R6C, #06
+B0EF  71 fb c8             ANDB   RC8, #FB
+B0F2  c4 0f c8             STB    R0F, RC8
+B0F5  c7 01 b9 03 6c       STB    [03B9], R6C
+B0FA  b0 6c 68             LDB    R68, R6C
+B0FD  c7 01 d3 01 68       STB    [01D3], R68
+B102  36 10 f8             JBC    R10.6, B0FD
+B105  f0                   RET
 
 B1BE  b3 01 9d 00 68       LDB    R68, [009D]
 B1C3  b3 01 11 05 69       LDB    R69, [0511]

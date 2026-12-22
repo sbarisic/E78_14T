@@ -16,9 +16,9 @@ LIMIT_CURVE = 0xCFEC
 LIMITER = {
     0xCE9D: ("Normal rev limit",
              "At or above this limit the ECU requests stage 1 of 6. While active, it adds "
-             "stages after a delay above the release threshold. At the rapid threshold it "
-             "adds one stage per pass. It holds at the release threshold and steps down below "
-             "it. Stock entry is 6496 RPM, rapid escalation 6592 RPM and release below 6432 RPM. "
+             "one stage per pass at 6592 RPM or above (CEA2). With stock settings, it steps "
+             "up on a timer at 6464 to 6591 RPM, holds the stage and timer at 6432 to 6463 RPM "
+             "and steps down below 6432 RPM. Normal entry is 6496 RPM in both files. "
              "Other modes can select CE9E, CE9F or CFEC instead. See A0CF and A196."),
     0xCE9E: ("Reduced rev limit",
              "A0B2 selects this limit under specific fault or mode conditions. Stock 2496 RPM. "
@@ -37,7 +37,7 @@ LIMITER = {
     0xCDFE: ("Stage delay reload",
              "A17D and A1A9 reload this unsigned little-endian word after a stage change. "
              "Stock 14 counts. A184 consumes two counts per pass when RB6.3 is set, otherwise "
-             "one. The next eligible pass after zero changes the stage. Time per pass varies."),
+             "one. The next eligible pass after zero changes the stage. No fixed ms conversion."),
 }
 FOCUS = {
     LIMIT_CURVE: "Fallback rev limit by R33",

@@ -21,7 +21,7 @@
   </XDFHEADER>
   <XDFCONSTANT uniqueid="0xce9d">
     <title>0xCE9D Normal rev limit</title>
-    <description>At or above this limit the ECU requests stage 1 of 6. While active, it adds stages after a delay above the release threshold. At the rapid threshold it adds one stage per pass. It holds at the release threshold and steps down below it. Stock entry is 6496 RPM, rapid escalation 6592 RPM and release below 6432 RPM. Other modes can select CE9E, CE9F or CFEC instead. See A0CF and A196. Resolution is 32 RPM per count.</description>
+    <description>At or above this limit the ECU requests stage 1 of 6. While active, it adds one stage per pass at 6592 RPM or above (CEA2). With stock settings, it steps up on a timer at 6464 to 6591 RPM, holds the stage and timer at 6432 to 6463 RPM and steps down below 6432 RPM. Normal entry is 6496 RPM in both files. Other modes can select CE9E, CE9F or CFEC instead. See A0CF and A196. Resolution is 32 RPM per count.</description>
     <CATEGORYMEM index="0" category="11" />
     <EMBEDDEDDATA mmedaddress="0xCE9D" mmedtypeflags="0x00" mmedelementsizebits="8" />
     <units>RPM</units>
@@ -106,7 +106,7 @@
   </XDFCONSTANT>
   <XDFCONSTANT uniqueid="0xcdfe">
     <title>0xCDFE Stage delay reload</title>
-    <description>A17D and A1A9 reload this unsigned little-endian word after a stage change. Stock 14 counts. A184 consumes two counts per pass when RB6.3 is set, otherwise one. The next eligible pass after zero changes the stage. Time per pass varies.</description>
+    <description>A17D and A1A9 reload this unsigned little-endian word after a stage change. Stock 14 counts. A184 consumes two counts per pass when RB6.3 is set, otherwise one. The next eligible pass after zero changes the stage. No fixed ms conversion.</description>
     <CATEGORYMEM index="0" category="11" />
     <EMBEDDEDDATA mmedaddress="0xCDFE" mmedtypeflags="0x02" mmedelementsizebits="16" />
     <units>counts</units>

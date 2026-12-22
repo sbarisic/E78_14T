@@ -11,6 +11,40 @@ The [firmware analysis](DISASSEMBLY.md) explains the ignition selection,
 scaling, conditional corrections and checksums. The [annotated listing](MS401_5112_focus.asm)
 contains the relevant 80C196KB instructions.
 
+## Rev limiter
+
+Open **Rev limiter** in TunerPro. Both files have the same settings. The ECU
+compares speed in steps of **32 rpm**. Each RPM value in the XDF is the stored
+byte multiplied by 32.
+
+| Setting | File offset | ORI and MOD |
+|---|---|---:|
+| Normal entry | `0xCE9D` | 6,496 rpm |
+| Reduced entry | `0xCE9E` | 2,496 rpm |
+| Alternate entry | `0xCE9F` | 6,496 rpm |
+| Fallback entry curve at raw R33 values 3, 11 and 64 | `0xCFEC` | 1,504 / 3,488 / 6,016 rpm |
+| Release hysteresis | `0xCEA1` | 64 rpm |
+| Rapid escalation threshold | `0xCEA2` | 6,592 rpm |
+| Stage delay reload | `0xCDFE` | 14 counts |
+
+The ECU requests stage 1 of 6 when speed reaches the selected entry limit.
+With the normal limit active, the next step depends on engine speed.
+
+| Engine speed | What the limiter requests |
+|---|---|
+| 6,592 rpm and above | Increase by one stage each pass, up to six. |
+| 6,464–6,591 rpm | Increase by one stage after the delay, even if speed has fallen slightly below entry. |
+| 6,432–6,463 rpm | Hold both the current stage and the countdown. |
+| Below 6,432 rpm | Drop one stage immediately, then continue stepping down after each delay. |
+
+The hold band starts at the selected entry limit minus the hysteresis. Rapid
+escalation has its own absolute threshold. The delay counts down by one or two
+per eligible pass, so a fixed millisecond value would be misleading. The
+[firmware trace](DISASSEMBLY.md#rev-limiter) establishes the requested stage.
+How the ECU applies that request to fuel or spark remains unverified.
+
+After editing, [check the section sums](#reproduce) on the saved copy.
+
 ## What changed
 
 Both 65,536-byte files contain `MS4001644090293`, `1738775`, `6577015112`
@@ -48,10 +82,10 @@ The generator treats the first axis as columns and the second as rows. For
 example, the bytes `FE D0 0B D1` before `0xD32C` point to the 12 and 16
 breakpoints at `0xD0FE` and `0xD10B`.
 
-The XDF contains 83 curves and 60 surfaces, plus a separate padding view.
+The XDF contains six constants, 83 curves and 60 surfaces, plus a separate padding view.
 The 122 byte tables and 21 little-endian word tables fit their record boundaries,
 including alignment after odd-length byte arrays. Axis labels are static copies
-of the breakpoints shared by these images. Version 0.2 scales traced speed axes,
+of the breakpoints shared by these images. Version 0.3 scales the limiter and traced speed axes,
 centers `0xD4B4` at 128 and retains absolute ignition in counts. Most other
 tables are still raw. The definition does not automatically update checksums.
 

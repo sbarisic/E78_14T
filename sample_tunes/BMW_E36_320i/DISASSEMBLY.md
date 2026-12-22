@@ -1,4 +1,4 @@
-# MS40.1 ignition and integrity checks
+# MS40.1 ignition, rev limiter and integrity checks
 
 The three modified tables feed ignition calculations. Their values do not directly specify the final spark angle. The ECU selects one of two base maps, applies conditional corrections and limits, and sends a complemented byte to a shared-memory interface. In this MOD the two base maps agree almost everywhere. That removes most of the stock difference between cam states, including the fallback path.
 
@@ -61,6 +61,16 @@ initial delta in timing counts = high_byte(word[0x030C]) - 128
 The XDF displays **Z − 128** before weighting. Zero is neutral. Raw values above 128 wrap in the byte subtraction and cannot be treated as positive advance. At load 74 and 2336 rpm, the stock byte is 80 and the MOD byte is 95. With weight 255 the actual initial deltas are −48 and −33 counts. With weight 0 both are neutral.
 
 At `64E6–6528` RB9.1 enables this path, RB8.7 skips it and RC2.2 inhibits application. Once RBB.3 clears, recovery adds `word[CE36] = 68` to the accumulator per eligible pass, limiting it to `0x8000`. The high-byte delta is combined with the running timing byte with saturation. This correction is conditional, so a change of 15 counts in the map is not a permanent 15-count change in spark timing.
+
+## Rev limiter
+
+At `9C88` the scheduler queues `A056`. The selector puts the entry limit in R6C in the same 32 rpm units as R9D. With R84 pointing to `CE46`, the normal load at `A0CF` reads `CE9D`. The reduced and alternate branches at `A0B2` and `A0B9` read `CE9E` and `CE9F`. The fallback path at `A099` uses RAM pointer `05DE` to interpolate `CFEC` against R33. Its physical input units remain unknown.
+
+* `A196` starts the request at stage 1 when R9D reaches R6C. RBB.0 marks the limiter active. The requested stage is at `03B6`.
+* `A112` checks the independent rapid threshold first. At or above `CEA2`, execution jumps directly to the increment at `A139`, capped at six.
+* `A119` computes `max(0, R6C - byte[CEA1])`. Equality freezes the stage and timer for one 32 rpm bin. Above it the timer controls increases. Below it RBB.1 permits the first immediate decrease, then the timer controls further decreases. A separate low-speed reset at `A0D4` clears active requests when R9D is below the shared `CEBD` threshold and R6C is above it.
+* `A17D` and `A1A9` load the little-endian word at `CDFE` into `03B4`. At `A184` the counter falls by two if RB6.3 is set, otherwise by one. A timed step occurs on the next eligible pass after zero.
+* `B0A7` combines the limiter with other requests and writes the result to `03B9` and `01D3`. The replay covers selection and stage transitions. It does not establish a cylinder cut pattern or distinguish fuel from spark intervention.
 
 ## Checksums
 
